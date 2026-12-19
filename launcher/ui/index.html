@@ -1,0 +1,2294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="affogato-token" content="{{TOKEN}}">
+<title>NEST Program</title>
+<style>
+@font-face{font-family:"Orbitron";font-weight:700;src:url(/fonts/orbitron-700.woff2) format("woff2")}
+@font-face{font-family:"Orbitron";font-weight:900;src:url(/fonts/orbitron-900.woff2) format("woff2")}
+@font-face{font-family:"Rajdhani";font-weight:500;src:url(/fonts/rajdhani-500.woff2) format("woff2")}
+@font-face{font-family:"Rajdhani";font-weight:600;src:url(/fonts/rajdhani-600.woff2) format("woff2")}
+@font-face{font-family:"Rajdhani";font-weight:700;src:url(/fonts/rajdhani-700.woff2) format("woff2")}
+
+:root{
+  --acc:#3fb4ff;
+  --navy:#050d1c;
+  --ice:#5fe0ff;
+  --amber:#ffd23a;
+  --mars:#ff6a2f;
+  --ok:#5cff9d;
+  --bad:#ff5a6a;
+  --txt:#eaf3ff;
+  --dim:#8fa3bd;
+  --pad-x:48px;
+  --list-w:560px;
+  --info-w:362px;
+  --hero-left:654px;
+  --hero-right:270px;
+  --info-top:186px;
+  --extra-h:0px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#020409;color:var(--txt);font-family:Rajdhani,sans-serif;overflow:hidden;user-select:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+input{font:inherit;color:inherit}
+:focus{outline:none}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+
+#wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#020409}
+#stage{width:1600px;height:900px;position:relative;overflow:hidden;transform-origin:center;background:var(--navy);flex:none}
+.screen{position:absolute;inset:0;display:none;overflow:hidden}
+.screen.on{display:block;animation:scrIn .22s ease-out}
+@keyframes scrIn{from{opacity:.4}to{opacity:1}}
+
+.orb{font-family:Orbitron,sans-serif;font-weight:900;letter-spacing:.08em}
+.chip{display:inline-flex;align-items:center;gap:5px;font:700 11px Orbitron,sans-serif;letter-spacing:.12em;padding:3px 7px 2px;border:1px solid currentColor;border-radius:2px;line-height:1}
+.chip.PS1{color:#ff9b3a}.chip.PS2{color:#5fa8ff}.chip.PSP{color:#d7dee6}
+.status{font:700 12px Rajdhani,sans-serif;letter-spacing:.16em;display:inline-flex;align-items:center;gap:6px;text-transform:uppercase}
+.status i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.status.playable{color:#5cff9d}.status.playable i{background:#5cff9d;box-shadow:0 0 10px #5cff9d}
+.status.dev{color:#ffd23a}.status.dev i{background:#ffd23a;box-shadow:0 0 10px #ffd23a}
+.status.planned{color:#7f93b0}.status.planned i{border:1.5px solid #7f93b0}
+.status.running{color:#5fe0ff}.status.running i{background:#5fe0ff;box-shadow:0 0 10px #5fe0ff;animation:blink 1.2s infinite}
+
+/* ---------- shared chrome ---------- */
+.topbar{position:absolute;top:0;left:0;right:0;height:78px;display:flex;align-items:center;padding:0 var(--pad-x);gap:28px;z-index:15;background:linear-gradient(180deg,rgba(3,6,14,.92),rgba(3,6,14,.55) 72%,transparent)}
+.topbar .brand{display:flex;align-items:center;gap:14px;cursor:pointer}
+.topbar .brand:hover b{color:#fff;text-shadow:0 0 14px var(--acc)}
+.topbar .brand b{font:900 17px Orbitron,sans-serif;letter-spacing:.2em;display:block}
+.topbar nav{display:flex;gap:6px;margin-left:30px}
+.topbar nav button{font:700 15px Rajdhani,sans-serif;letter-spacing:.22em;color:#8fa3bd;padding:8px 16px;position:relative;text-transform:uppercase;transition:color .15s}
+.topbar nav button:hover{color:#dce8f8}
+.topbar nav button.on{color:#fff}
+.topbar nav button.on:after{content:"";position:absolute;left:16px;right:16px;bottom:0;height:2px;background:var(--acc);box-shadow:0 0 12px var(--acc)}
+.topbar .right{margin-left:auto;display:flex;gap:18px;align-items:center;font:600 15px Rajdhani,sans-serif;letter-spacing:.12em;color:#c4d2e4}
+.topbar .pillbtn{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border:1px solid rgba(255,255,255,.16);background:rgba(8,18,34,.55);color:#dce8f8;font:700 13px Rajdhani,sans-serif;letter-spacing:.16em;text-transform:uppercase;border-radius:2px;transition:border-color .15s,background .15s}
+.topbar .pillbtn:hover{border-color:var(--acc);background:rgba(20,40,72,.75);color:#fff}
+.topbar .iconbtn{width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.14);border-radius:2px;color:#c4d2e4;font-size:16px;background:rgba(8,18,34,.45)}
+.topbar .iconbtn:hover{border-color:var(--acc);color:#fff}
+.topbar .iconbtn.muted{opacity:.48;color:#7f93b0}
+.topbar .clock{min-width:48px;text-align:right;font:700 15px Orbitron,sans-serif;letter-spacing:.08em;color:#d6e6f8}
+
+.hints{position:absolute;left:0;right:0;bottom:0;height:56px;display:flex;align-items:center;gap:24px;padding:0 var(--pad-x);z-index:15;font:600 14px Rajdhani,sans-serif;letter-spacing:.16em;color:#b9c8dc;text-transform:uppercase;background:linear-gradient(0deg,rgba(0,0,0,.72),transparent)}
+.hints .sp{margin-left:auto}
+.hints button.hact{display:inline-flex;align-items:center;font:600 14px Rajdhani,sans-serif;letter-spacing:.16em;color:#b9c8dc;text-transform:uppercase}
+.hints button.hact:hover{color:#fff}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;border-radius:50%;font:700 11px Orbitron,sans-serif;color:#02050c;margin-right:8px;vertical-align:middle;padding:0 5px}
+.btn.a{background:#5cff9d}.btn.b{background:#ff5a6a}.btn.x{background:#5fa8ff}.btn.y{background:#ffd23a}
+.btn.sh{border-radius:4px;min-width:26px;padding:0 7px;background:#c4d2e4;color:#02050c}
+.btn.key{border-radius:4px;min-width:26px;padding:0 7px;background:#102238;color:#eaf3ff;border:1px solid #3c5f8a}
+
+@keyframes blink{50%{opacity:.28}}
+
+/* ---------- 0. SYSTEM BOOT OVERLAY (AC6 MAIN SYSTEM STYLE) ---------- */
+#boot{position:absolute;inset:0;z-index:80;overflow:hidden;background:#02050b;cursor:pointer;transition:background .85s ease-out,backdrop-filter .85s ease-out,opacity .42s ease-out}
+#boot.reveal{background:rgba(4,9,17,.56);backdrop-filter:saturate(.22) contrast(1.06) brightness(.72)}
+#boot.done{opacity:0;pointer-events:none}
+#boot.gone{display:none}
+#boot .b-scan{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(190,220,255,.04) 0 1px,transparent 1px 3px),linear-gradient(180deg,rgba(2,5,11,.62) 0%,transparent 22%,transparent 78%,rgba(2,5,11,.72) 100%)}
+#boot .b-vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 76% 74% at 50% 50%,transparent 48%,rgba(1,4,10,.78) 100%)}
+#boot .b-hud{position:absolute;inset:0;perspective:1150px;transition:transform .42s ease-out,filter .42s ease-out}
+#boot.done .b-hud{transform:scale(1.03);filter:blur(2px)}
+
+#boot .b-com{position:absolute;top:62px;left:50%;transform:translateX(-50%);text-align:center;opacity:0;transition:opacity .32s ease-out}
+#boot .b-com.on{opacity:1}
+#boot .b-com .tag{font:700 12px Orbitron,sans-serif;letter-spacing:.3em;color:rgba(218,234,252,.65);margin-bottom:4px}
+#boot .b-com .line{font:600 17px Rajdhani,sans-serif;letter-spacing:.12em;color:rgba(240,248,255,.94);text-shadow:0 2px 14px rgba(0,0,0,.95)}
+
+#boot .b-wing{position:absolute;top:52px;bottom:56px;width:270px;overflow:hidden;pointer-events:none;opacity:0;transition:opacity .5s ease-out;-webkit-mask-image:linear-gradient(180deg,transparent,rgba(0,0,0,.85) 14%,rgba(0,0,0,.85) 84%,transparent);mask-image:linear-gradient(180deg,transparent,rgba(0,0,0,.85) 14%,rgba(0,0,0,.85) 84%,transparent)}
+#boot .b-wing.on{opacity:1}
+#boot .b-wing.left{left:22px;transform:rotateY(26deg);transform-origin:left center}
+#boot .b-wing.right{right:22px;transform:rotateY(-26deg);transform-origin:right center;text-align:right}
+#boot .b-log{font:500 10.5px/1.45 "DejaVu Sans Mono","Liberation Mono",monospace;letter-spacing:.06em;color:rgba(204,226,248,.34);white-space:pre;animation:bootScroll 7.5s linear infinite}
+#boot .b-wing.right .b-log{animation-duration:6.4s;animation-direction:reverse;color:rgba(186,214,244,.3)}
+@keyframes bootScroll{from{transform:translateY(0)}to{transform:translateY(-50%)}}
+
+#boot .b-mini{position:absolute;top:172px;width:210px;font:500 9.5px/1.4 "DejaVu Sans Mono","Liberation Mono",monospace;color:rgba(210,232,252,.38);opacity:0;transition:opacity .4s;pointer-events:none}
+#boot .b-mini.on{opacity:1}
+#boot .b-mini.l{left:clamp(326px,21%,520px);transform:rotateY(14deg)}
+#boot .b-mini.r{right:clamp(326px,21%,520px);transform:rotateY(-14deg);text-align:left}
+#boot .b-mini i{display:block;height:2px;margin:4px 0;background:linear-gradient(90deg,rgba(215,236,255,.45),transparent)}
+
+#boot .b-scopes{position:absolute;left:clamp(68px,4.8%,140px);bottom:78px;transform:rotateY(22deg) rotateX(4deg);transform-origin:left bottom;opacity:0;transition:opacity .45s ease-out;pointer-events:none}
+#boot .b-scopes.on{opacity:1}
+#boot .b-scopes canvas{display:block;filter:drop-shadow(0 0 8px rgba(130,205,255,.22))}
+
+#boot .b-tags{position:absolute;left:50%;transform:translateX(-50%);width:min(740px,calc(100% - 760px));bottom:clamp(190px,23%,250px);display:flex;justify-content:space-between;pointer-events:none}
+#boot .b-tag{font:700 10px Orbitron,sans-serif;letter-spacing:.18em;color:rgba(215,234,252,.62);padding:2px 7px;border-bottom:1px solid rgba(190,224,255,.32);background:rgba(10,20,34,.35);opacity:0;transform:translateX(-10px);transition:opacity .25s,transform .25s}
+#boot .b-tag.on{opacity:1;transform:none}
+#boot .b-tag:before{content:"▪ ";color:#dff2ff}
+
+#boot .b-center{position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;pointer-events:none}
+#boot .b-main{font:700 30px Orbitron,sans-serif;letter-spacing:.34em;padding-left:.34em;color:#f3f8ff;text-shadow:0 0 22px rgba(170,220,255,.45),0 2px 12px rgba(0,0,0,.9);opacity:0;transform:scale(1.06);transition:opacity .28s ease-out,transform .32s cubic-bezier(.2,.8,.2,1)}
+#boot .b-main.on{opacity:1;transform:none}
+#boot .b-line{position:relative;width:460px;height:1px;margin:10px 0 11px;background:linear-gradient(90deg,rgba(235,245,255,.45),rgba(245,250,255,.95) 20%,rgba(245,250,255,.95) 80%,rgba(235,245,255,.45));box-shadow:0 0 12px rgba(160,215,255,.45);transform:scaleX(0);transition:transform .38s cubic-bezier(.16,.84,.24,1)}
+#boot .b-line.on{transform:scaleX(1)}
+#boot .b-line:before,#boot .b-line:after{content:"";position:absolute;top:-1.5px;width:4px;height:4px;background:#fff;box-shadow:0 0 8px #fff}
+#boot .b-line:before{left:-4px}
+#boot .b-line:after{right:-4px}
+#boot .b-sub{font:700 18px Orbitron,sans-serif;letter-spacing:.58em;padding-left:.58em;color:rgba(226,240,255,.92);text-shadow:0 0 14px rgba(150,210,255,.35),0 2px 10px rgba(0,0,0,.9);opacity:0;filter:blur(6px);transform:scaleX(1.22);transition:opacity .26s ease-out,filter .34s ease-out,letter-spacing .36s cubic-bezier(.2,.8,.2,1),padding-left .36s cubic-bezier(.2,.8,.2,1),transform .34s cubic-bezier(.2,.8,.2,1)}
+#boot .b-sub.smear{opacity:.78;filter:blur(2.5px);transform:scaleX(1.1)}
+#boot .b-sub.lock{opacity:1;filter:blur(0);letter-spacing:.34em;padding-left:.34em;transform:none}
+
+#boot .b-checks{margin-top:26px;width:326px;display:flex;flex-direction:column;gap:11px}
+#boot .b-chk{height:21px;display:flex;align-items:center;padding:0 10px;background:linear-gradient(90deg,rgba(195,220,245,.2),rgba(195,220,245,.07) 75%,transparent);border-left:2px solid rgba(235,246,255,.8);font:700 11px Orbitron,sans-serif;letter-spacing:.16em;color:rgba(235,245,255,.92);opacity:0;transform:translateX(-14px);transition:opacity .18s ease-out,transform .22s cubic-bezier(.2,.8,.2,1),background .25s}
+#boot .b-chk.on{opacity:1;transform:none}
+#boot .b-chk.ok{background:linear-gradient(90deg,rgba(195,220,245,.16),rgba(195,220,245,.04) 85%,transparent)}
+#boot .b-chk .sq{width:5px;height:5px;background:#fff;margin-right:8px;flex:none;box-shadow:0 0 6px #fff}
+#boot .b-chk .lbl{white-space:nowrap}
+#boot .b-chk .dots{flex:1;margin:0 8px;height:1px;background:repeating-linear-gradient(90deg,rgba(220,238,255,.45) 0 2px,transparent 2px 5px)}
+#boot .b-chk .sl{color:rgba(210,230,250,.55);margin-right:10px;font-size:10px;letter-spacing:.08em}
+#boot .b-chk .val{min-width:52px;text-align:right;color:#fff;text-shadow:0 0 8px rgba(150,215,255,.55)}
+
+#boot .b-gauge{position:absolute;left:50%;bottom:84px;transform:translateX(-50%);width:clamp(680px,44%,920px);display:flex;flex-direction:column;align-items:center;opacity:0;transition:opacity .3s ease-out;pointer-events:none}
+#boot .b-gauge.on{opacity:1}
+#boot .b-bar{position:relative;width:100%;height:7px;border:1px solid rgba(220,238,255,.35);background:rgba(4,10,20,.55)}
+#boot .b-bar:before,#boot .b-bar:after{content:"";position:absolute;top:-5px;bottom:-5px;width:1px;background:rgba(235,246,255,.8)}
+#boot .b-bar:before{left:-6px}
+#boot .b-bar:after{right:-6px}
+#boot .b-bar i{display:block;height:100%;width:0%;background:linear-gradient(90deg,rgba(175,216,255,.8),#eaf5ff);box-shadow:0 0 12px rgba(170,220,255,.65)}
+#boot .b-ticks{width:100%;height:8px;margin-top:8px;background:repeating-linear-gradient(90deg,rgba(215,234,252,.32) 0 1px,transparent 1px 16px);-webkit-mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent);mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent)}
+#boot .b-pct{margin-top:4px;padding:1px 8px;border:1px solid rgba(225,240,255,.65);background:rgba(4,10,20,.72);font:700 11px Orbitron,sans-serif;letter-spacing:.14em;color:#eef6ff}
+#boot .b-skip{position:absolute;right:42px;bottom:26px;font:600 11px Orbitron,sans-serif;letter-spacing:.22em;color:rgba(200,220,242,.34);pointer-events:none}
+
+/* toast / status bar */
+#toast{position:absolute;left:50%;bottom:66px;transform:translateX(-50%) translateY(16px);opacity:0;pointer-events:none;z-index:60;background:rgba(5,13,28,.94);border:1px solid var(--acc);box-shadow:0 12px 36px rgba(0,0,0,.7),0 0 22px -6px var(--acc);padding:10px 22px;font:600 16px Rajdhani,sans-serif;letter-spacing:.08em;color:#eaf3ff;clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);transition:opacity .2s,transform .2s;max-width:960px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+#toast.bad{border-color:#ff5a6a;color:#ffd0d6;box-shadow:0 12px 36px rgba(0,0,0,.7),0 0 22px -6px #ff5a6a}
+
+/* cases */
+.case{position:relative;flex:none}
+.case img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 30%}
+.case:after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,rgba(255,255,255,.22) 0%,rgba(255,255,255,.05) 28%,transparent 42%,transparent 70%,rgba(255,255,255,.06) 100%);pointer-events:none}
+.case.PS2{padding:5px 5px 5px 7px;background:linear-gradient(90deg,#000,#16181d 6%,#0b0c0f);border-radius:5px;box-shadow:0 0 0 1px #2a2d35 inset}
+.case.PS1{padding:3px 3px 3px 12px;background:linear-gradient(90deg,rgba(220,235,255,.35),rgba(255,255,255,.12) 8%,rgba(255,255,255,.08));border-radius:2px;box-shadow:0 0 0 1px rgba(255,255,255,.35) inset}
+.case.PSP{padding:6px;background:linear-gradient(180deg,#1b1d22,#0b0c0f);border-radius:9px;box-shadow:0 0 0 1px #33363f inset}
+.case .cov{width:100%;height:100%;overflow:hidden;border-radius:1px;background:#080e1a}
+
+/* ---------- CTA buttons ---------- */
+.cta{position:relative;height:56px;display:inline-flex;align-items:center;gap:14px;padding:0 22px;font:900 18px Orbitron,sans-serif;letter-spacing:.2em;color:#02050c;background:var(--acc);clip-path:polygon(0 0,calc(100% - 16px) 0,100% 16px,100% 100%,16px 100%,0 calc(100% - 16px));box-shadow:0 0 30px color-mix(in srgb,var(--acc) 70%,transparent);transition:filter .15s,transform .12s;width:100%;text-transform:uppercase}
+.cta:hover:not(.dis){filter:brightness(1.12)}
+.cta:active:not(.dis){transform:scale(.99)}
+.cta.ghost{background:rgba(255,255,255,.06);color:#dfe9f6;font-size:14px;height:44px;box-shadow:none;outline:1px solid rgba(255,255,255,.18);outline-offset:-1px}
+.cta.ghost:hover:not(.dis){background:rgba(255,255,255,.13);outline-color:var(--acc);color:#fff}
+.cta.dis{background:rgba(255,255,255,.08);color:#7f93b0;box-shadow:none;font-size:15px;cursor:default}
+.cta.warn{background:#ffd23a;color:#02050c;box-shadow:0 0 26px rgba(255,210,58,.45)}
+.cta.live{background:#5fe0ff;color:#02050c;box-shadow:0 0 26px rgba(95,224,255,.5)}
+.cta .k{margin-left:auto;font:700 12px Rajdhani,sans-serif;letter-spacing:.2em;opacity:.72}
+.progress{height:5px;background:rgba(255,255,255,.12);margin-top:8px;overflow:hidden;position:relative}
+.progress i{display:block;height:100%;background:var(--acc);box-shadow:0 0 12px var(--acc);transition:width .25s}
+.progress.indet i{width:35%!important;animation:indet 1.2s ease-in-out infinite}
+@keyframes indet{0%{transform:translateX(-110%)}100%{transform:translateX(320%)}}
+
+/* ---------- 1. TITLE (ATTRACT) ---------- */
+#s-title{background:#02050c;cursor:pointer}
+#s-title .wall{position:absolute;left:50%;top:50%;width:max(2400px,calc(100% + 900px));height:max(2000px,calc(100% + 900px));display:flex;gap:22px;transform:translate(-50%,-50%) rotate(-14deg)}
+#s-title .col{display:flex;flex-direction:column;gap:22px;animation:scrollUp 60s linear infinite}
+#s-title .col.dn{animation-name:scrollDn}
+#s-title .col img{width:210px;height:296px;object-fit:cover;object-position:center 30%;border-radius:4px;box-shadow:0 10px 30px rgba(0,0,0,.6)}
+@keyframes scrollUp{from{transform:translateY(0)}to{transform:translateY(-50%)}}
+@keyframes scrollDn{from{transform:translateY(-50%)}to{transform:translateY(0)}}
+#s-title .shade{position:absolute;inset:0;background:radial-gradient(ellipse 52% 60% at 50% 50%,rgba(2,5,12,.94) 0%,rgba(2,5,12,.84) 45%,rgba(2,5,12,.35) 100%)}
+#s-title .center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:3}
+#s-title h1{font:900 92px Orbitron,sans-serif;letter-spacing:.14em;margin-top:22px;background:linear-gradient(180deg,#fff 30%,#9fc9ff);-webkit-background-clip:text;color:transparent;filter:drop-shadow(0 0 24px rgba(63,180,255,.45))}
+#s-title .sub{font:600 22px Rajdhani,sans-serif;letter-spacing:.6em;color:#9fb8d6;margin-top:4px}
+#s-title .eras{display:flex;gap:10px;margin-top:34px}
+#s-title .eras span{font:700 13px Rajdhani,sans-serif;letter-spacing:.24em;padding:6px 14px;border:1px solid;border-radius:2px;background:rgba(0,0,0,.4)}
+#s-title .press{margin-top:64px;font:900 20px Orbitron,sans-serif;letter-spacing:.5em;color:#fff;animation:blink 1.6s ease-in-out infinite}
+#s-title .fade{position:absolute;left:0;right:0;bottom:0;height:160px;background:linear-gradient(0deg,#02050c 20%,transparent);z-index:2}
+#s-title .foot{position:absolute;bottom:26px;left:var(--pad-x);right:var(--pad-x);display:flex;justify-content:space-between;font:600 13px Rajdhani,sans-serif;letter-spacing:.24em;color:#6d84a3;z-index:3}
+
+/* ---------- 2. COLLECTION (MAIN LAUNCHER) ---------- */
+#s-coll .bg{position:absolute;inset:-80px;background-size:cover;background-position:center;filter:blur(46px) saturate(1.5) brightness(.55);transform:scale(1.1);transition:background-image .35s}
+#s-coll .wash{position:absolute;inset:0;background:linear-gradient(90deg,rgba(3,6,14,.97) 0,rgba(3,6,14,.93) calc(var(--hero-left) - 44px),rgba(3,6,14,.58) calc(var(--hero-left) + 260px),rgba(3,6,14,.76) 100%)}
+#s-coll .water{position:absolute;right:calc(var(--pad-x) - 8px);bottom:70px;font:900 64px Orbitron,sans-serif;letter-spacing:.06em;color:transparent;-webkit-text-stroke:1px rgba(255,255,255,.16);white-space:nowrap;z-index:4;line-height:1;pointer-events:none}
+#s-coll .year{position:absolute;right:calc(var(--pad-x) + 8px);top:92px;font:700 84px Rajdhani,sans-serif;letter-spacing:.06em;color:transparent;-webkit-text-stroke:1px var(--acc);opacity:.5;z-index:4;pointer-events:none}
+#s-coll .list{position:absolute;left:var(--pad-x);top:96px;width:var(--list-w);bottom:66px;z-index:6;overflow-y:auto;padding-right:16px;scrollbar-width:none}
+#s-coll .list::-webkit-scrollbar{display:none}
+.list .era{display:flex;align-items:center;gap:10px;margin:12px 0 4px;font:700 12px Rajdhani,sans-serif;letter-spacing:.3em;color:#7f93b0}
+.list .era:first-child{margin-top:2px}
+.list .era:after{content:"";flex:1;height:1px;background:linear-gradient(90deg,#2a3a55,transparent)}
+.list .era b{color:var(--ea)}
+.list .row{height:40px;width:100%;display:flex;align-items:center;gap:12px;padding:0 16px 0 12px;position:relative;cursor:pointer;transition:transform .2s}
+.list .row .m{font:700 12px Orbitron,sans-serif;color:#5d7090;width:44px;flex:none}
+.list .row .n{font:700 21px Rajdhani,sans-serif;letter-spacing:.04em;color:#c8d6e8;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.list .row .fav{color:#ffd23a;font-size:13px;flex:none}
+.list .row .y{font:600 14px Rajdhani,sans-serif;color:#6d84a3;letter-spacing:.1em;width:36px;text-align:right;flex:none}
+.list .row .st{width:8px;height:8px;border-radius:50%;flex:none}
+.list .row:hover:not(.sel) .n{color:#eaf3ff}
+.list .row:focus-visible{outline:none}
+.list .row.sel{transform:translateX(12px)}
+.list .row.sel:before{content:"";position:absolute;left:0;top:5px;bottom:5px;width:3px;background:var(--acc)}
+.list .row.sel:after{content:"";position:absolute;right:4px;top:50%;width:8px;height:8px;border-top:2px solid var(--acc);border-right:2px solid var(--acc);transform:translateY(-50%) rotate(45deg)}
+.list .row.sel .n{color:#fff}
+.list .row.sel .m{color:var(--acc)}
+.list .row>*{position:relative}
+
+#s-coll .hero{position:absolute;left:var(--hero-left);right:var(--hero-right);top:0;bottom:0;z-index:3;-webkit-mask-image:linear-gradient(90deg,#000 0,#000 58%,rgba(0,0,0,.48) 78%,transparent 100%);mask-image:linear-gradient(90deg,#000 0,#000 58%,rgba(0,0,0,.48) 78%,transparent 100%);pointer-events:none}
+#s-coll .hero .art{position:absolute;inset:0;overflow:hidden;-webkit-mask-image:linear-gradient(180deg,rgba(0,0,0,.15) 0,#000 12%,#000 86%,rgba(0,0,0,.25) 100%);mask-image:linear-gradient(180deg,rgba(0,0,0,.15) 0,#000 12%,#000 86%,rgba(0,0,0,.25) 100%)}
+#s-coll .hero img{width:100%;height:100%;object-fit:cover;object-position:center 30%;animation:heroIn .6s cubic-bezier(.2,.8,.2,1)}
+@keyframes heroIn{from{opacity:0;transform:scale(1.06) translateX(24px)}to{opacity:1;transform:none}}
+#s-coll .hero .scan{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px);mix-blend-mode:multiply}
+#s-coll .hero .edge{position:absolute;left:0;top:0;bottom:0;width:2px;background:linear-gradient(180deg,transparent,var(--acc) 14%,var(--acc) 86%,transparent);box-shadow:0 0 18px var(--acc)}
+#s-coll .scrim{position:absolute;right:0;top:0;bottom:0;width:calc(var(--pad-x) + var(--info-w) + 150px);z-index:3;background:linear-gradient(90deg,transparent,rgba(3,6,14,.55) 40%,rgba(3,6,14,.86));pointer-events:none}
+
+#s-coll .info{position:absolute;right:var(--pad-x);top:var(--info-top);width:var(--info-w);z-index:6}
+#s-coll .info h2{text-shadow:0 2px 24px rgba(0,0,0,.85)}
+.info .mis{font:700 13px Rajdhani,sans-serif;letter-spacing:.32em;color:var(--acc);text-transform:uppercase}
+.info h2{font:900 34px Orbitron,sans-serif;letter-spacing:.04em;line-height:1.1;margin:10px 0 6px}
+.info .code{font:700 20px Rajdhani,sans-serif;letter-spacing:.42em;color:#c4d2e4}
+.info .meta{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin:16px 0}
+.info p{font:500 17px/1.4 Rajdhani,sans-serif;color:#a9bad0}
+.info .readiness{margin-top:14px;padding:9px 12px;background:rgba(5,13,28,.72);border-left:2px solid var(--acc);font:600 14px/1.35 Rajdhani,sans-serif;letter-spacing:.06em;color:#cfe0f5}
+.info .readiness.ok{border-color:#5cff9d;color:#b8ffd6}
+.info .readiness.warn{border-color:#ffd23a;color:#ffeaa0}
+.info .readiness.bad{border-color:#ff5a6a;color:#ffc4cb}
+.info .actions{margin-top:20px;display:flex;flex-direction:column;gap:10px}
+.info .subact{display:flex;gap:10px}
+.info .subact .cta{font-size:13px;letter-spacing:.14em;padding:0 14px}
+
+/* ---------- 3. MISSION BRIEFING ---------- */
+#s-mis .bg{position:absolute;inset:-60px;background-size:cover;background-position:center 30%;filter:blur(30px) saturate(1.6) brightness(.7);transform:scale(1.15)}
+#s-mis .wash{position:absolute;inset:0;background:linear-gradient(90deg,rgba(3,6,14,.55),rgba(3,6,14,.92) 44%,rgba(3,6,14,.97)),linear-gradient(0deg,rgba(3,6,14,.94),transparent 36%)}
+#s-mis .grid{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(63,180,255,.045) 0 1px,transparent 1px 40px),repeating-linear-gradient(90deg,rgba(63,180,255,.045) 0 1px,transparent 1px 40px);pointer-events:none}
+#s-mis .left{position:absolute;left:calc(var(--pad-x) + 28px);top:calc(116px + var(--extra-h) * .25);width:440px;perspective:1400px;z-index:4;display:flex;flex-direction:column;align-items:flex-start}
+.case3d{position:relative;transform-style:preserve-3d;transform:rotateY(18deg) rotateX(3deg);transition:transform .4s cubic-bezier(.2,.8,.2,1)}
+.case3d .front{box-shadow:30px 40px 80px rgba(0,0,0,.7),0 0 110px -24px var(--acc)}
+#s-mis .patch{position:absolute;left:calc(var(--pad-x) + 268px);top:calc(495px + var(--extra-h) * .25);width:205px;z-index:5;filter:drop-shadow(0 10px 28px rgba(0,0,0,.85));pointer-events:none}
+#s-mis .cover-tools{position:absolute;left:calc(var(--pad-x) + 28px);top:calc(736px + var(--extra-h) * .25);display:flex;gap:10px;z-index:6}
+#s-mis .brief{position:absolute;left:calc(var(--pad-x) + 542px);top:calc(98px + var(--extra-h) * .22);right:calc(var(--pad-x) + 8px);z-index:5}
+.brief .mis{font:700 14px Rajdhani,sans-serif;letter-spacing:.4em;color:var(--acc);text-transform:uppercase}
+.brief h2{font:900 46px Orbitron,sans-serif;letter-spacing:.04em;margin:6px 0 2px;line-height:1.05}
+.brief .code{font:700 22px Rajdhani,sans-serif;letter-spacing:.55em;color:var(--amber)}
+.brief .cols{display:grid;grid-template-columns:1.05fr 1fr;gap:22px;margin-top:18px}
+.panel{background:rgba(6,14,28,.76);border:1px solid color-mix(in srgb,var(--acc) 28%,rgba(255,255,255,.1));padding:16px 20px;position:relative}
+.panel:before{content:"";position:absolute;left:-1px;top:-1px;width:16px;height:16px;border-left:2px solid var(--acc);border-top:2px solid var(--acc)}
+.panel h4{font:700 12px Orbitron,sans-serif;letter-spacing:.26em;color:#8bb4e2;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;text-transform:uppercase}
+.panel p{font:500 16px/1.4 Rajdhani,sans-serif;color:#c4d2e4}
+.panel .ln{display:flex;justify-content:space-between;align-items:center;gap:12px;font:600 15px Rajdhani,sans-serif;letter-spacing:.06em;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+.panel .ln:last-child{border-bottom:0}
+.panel .ln span:first-child{color:#7f93b0}
+.ok{color:#5cff9d}.warn-t{color:#ffd23a}.bad-t{color:#ff6a78}
+
+.field{display:flex;gap:8px;margin-top:10px}
+.field input{flex:1;min-width:0;height:36px;background:rgba(2,8,18,.88);border:1px solid rgba(95,168,255,.32);padding:0 12px;font:600 15px Rajdhani,sans-serif;color:#eaf3ff;letter-spacing:.03em}
+.field input:focus{border-color:var(--acc)}
+.field input::placeholder{color:#5a708c}
+.smbtn{height:36px;display:inline-flex;align-items:center;justify-content:center;padding:0 14px;font:700 12px Orbitron,sans-serif;letter-spacing:.14em;color:#dce8f8;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);text-transform:uppercase;white-space:nowrap;transition:background .15s,border-color .15s}
+.smbtn:hover:not(:disabled){background:color-mix(in srgb,var(--acc) 22%,rgba(255,255,255,.08));border-color:var(--acc);color:#fff}
+.smbtn.accent{background:var(--acc);color:#02050c;border-color:var(--acc)}
+.smbtn:disabled{opacity:.4;cursor:default}
+
+.disc-msg{margin-top:8px;font:600 14px/1.35 Rajdhani,sans-serif;color:#9eb5d0;min-height:20px}
+.disc-msg.ok{color:#5cff9d}.disc-msg.bad{color:#ff7b88}
+
+.folder-strip{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.brief .row2{display:flex;gap:12px;margin-top:18px;align-items:stretch}
+.brief .row2 .cta.primary{width:300px;height:56px;font-size:18px;flex:none}
+.brief .row2 .cta.ghost{height:56px;width:auto;flex:1;font-size:13px;justify-content:center}
+
+.linked{position:absolute;left:calc(var(--pad-x) + 542px);right:calc(var(--pad-x) + 8px);bottom:112px;display:flex;gap:14px;z-index:5}
+.linked:before{content:'SAME ERA';position:absolute;top:-22px;left:0;font:700 11px Orbitron,sans-serif;letter-spacing:.3em;color:#7fa6d3}
+.linked .lk{flex:1;max-width:340px;display:flex;gap:12px;align-items:center;background:rgba(6,14,28,.76);border:1px solid rgba(255,255,255,.11);padding:8px 12px;cursor:pointer;transition:border-color .15s,transform .15s}
+.linked .lk:hover{border-color:var(--acc);transform:translateY(-2px)}
+.linked .lk img{height:68px;width:48px;object-fit:cover;border-radius:2px}
+.linked .lk b{display:block;font:900 13px Orbitron,sans-serif;letter-spacing:.08em;margin:2px 0}
+.linked .lk span{font:600 12px Rajdhani,sans-serif;letter-spacing:.14em;color:#8fa3bd}
+
+/* ---------- 4. UNIFIED SETTINGS & 5. MODS ---------- */
+.subbg{position:absolute;inset:0;background:radial-gradient(ellipse 80% 60% at 72% 28%,color-mix(in srgb,var(--acc) 18%,#071528),#030711 72%)}
+.subgrid{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(63,180,255,.04) 0 1px,transparent 1px 44px),repeating-linear-gradient(90deg,rgba(63,180,255,.04) 0 1px,transparent 1px 44px);pointer-events:none}
+
+.scope-bar{position:absolute;left:var(--pad-x);right:var(--pad-x);top:92px;height:52px;display:flex;align-items:center;gap:10px;z-index:6;border-bottom:1px solid rgba(255,255,255,.1);padding-bottom:10px}
+.scope-bar .lbl{font:700 12px Orbitron,sans-serif;letter-spacing:.26em;color:#7f93b0;margin-right:8px}
+.scope-pill{height:36px;padding:0 16px;font:700 13px Orbitron,sans-serif;letter-spacing:.14em;color:#9eb5d0;background:rgba(8,18,34,.65);border:1px solid rgba(255,255,255,.14);clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%);display:inline-flex;align-items:center;gap:8px}
+.scope-pill:hover{color:#fff;border-color:rgba(255,255,255,.35)}
+.scope-pill.on{background:var(--acc);color:#02050c;border-color:var(--acc);box-shadow:0 0 18px color-mix(in srgb,var(--acc) 55%,transparent)}
+.scope-pill .dot{width:7px;height:7px;border-radius:50%;background:currentColor}
+.scope-right{margin-left:auto;display:flex;align-items:center;gap:10px}
+
+.set-body{position:absolute;left:var(--pad-x);right:var(--pad-x);top:160px;bottom:72px;display:grid;grid-template-columns:1fr clamp(410px,26%,520px);gap:24px;z-index:6}
+.set-main{display:flex;flex-direction:column;min-height:0}
+.stabs{display:flex;gap:8px;margin-bottom:14px;flex:none}
+.stab{font:700 13px Orbitron,sans-serif;letter-spacing:.14em;padding:9px 18px;color:#8fa3bd;border:1px solid rgba(255,255,255,.14);background:rgba(6,14,28,.65);clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%)}
+.stab:hover{color:#fff;border-color:rgba(255,255,255,.3)}
+.stab.on{background:var(--acc);color:#02050c;border-color:var(--acc)}
+
+.srows{flex:1;min-height:0;overflow-y:auto;padding-right:6px;scrollbar-width:thin;scrollbar-color:var(--acc) transparent}
+.srow{width:100%;height:50px;display:flex;align-items:center;padding:0 16px;border-bottom:1px solid rgba(255,255,255,.08);font:600 18px Rajdhani,sans-serif;letter-spacing:.06em;color:#cfe2f6;position:relative;cursor:pointer}
+.srow:hover:not(.sel){background:rgba(255,255,255,.04)}
+.srow.sel{background:linear-gradient(90deg,color-mix(in srgb,var(--acc) 28%,transparent),rgba(255,255,255,.02));color:#fff;border-left:3px solid var(--acc)}
+.srow.lock{opacity:.5;cursor:default}
+.srow .mod{width:7px;height:7px;border-radius:50%;background:var(--amber);box-shadow:0 0 8px var(--amber);margin-left:10px}
+.srow .val{margin-left:auto;display:flex;align-items:center;gap:12px;min-width:270px;justify-content:space-between;font:700 14px Orbitron,sans-serif;letter-spacing:.1em;color:#fff}
+.srow .arr{padding:8px 10px;color:var(--amber);font-size:12px;opacity:.45}
+.srow.sel .arr,.srow .arr:hover{opacity:1}
+.srow .sbar{width:120px;height:10px;border:1px solid rgba(255,255,255,.25);background:rgba(2,8,18,.8);position:relative}
+.srow .sbar i{position:absolute;left:1px;top:1px;bottom:1px;background:var(--acc)}
+.srow .press{color:var(--amber);animation:blink .8s infinite}
+.set-foot{display:flex;align-items:center;justify-content:space-between;margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,.08);flex:none}
+
+.set-side{display:flex;flex-direction:column;gap:16px;min-height:0}
+.set-side .panel{flex:none}
+.set-side .help-title{font:900 20px Orbitron,sans-serif;letter-spacing:.06em;margin-bottom:8px;color:#fff}
+.set-side .help-body{font:500 16px/1.45 Rajdhani,sans-serif;color:#b4c7de;min-height:72px}
+.summary-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.sum-box{background:rgba(2,8,18,.65);border:1px solid rgba(255,255,255,.1);padding:10px 12px}
+.sum-box span{display:block;font:700 10px Orbitron,sans-serif;letter-spacing:.18em;color:#7f93b0}
+.sum-box b{display:block;font:700 17px Rajdhani,sans-serif;letter-spacing:.06em;color:#fff;margin-top:2px}
+
+/* mods switches */
+.mod-row{display:flex;align-items:center;gap:16px;padding:14px 16px;border-bottom:1px solid rgba(255,255,255,.08);width:100%;cursor:pointer}
+.mod-row:hover{background:rgba(255,255,255,.04)}
+.sw{width:48px;height:24px;border:1px solid rgba(255,255,255,.28);background:rgba(2,8,18,.85);position:relative;flex:none}
+.sw i{position:absolute;top:3px;left:3px;width:18px;height:16px;background:#445a74;transition:left .15s,background .15s}
+.sw.on{border-color:var(--acc)}
+.sw.on i{left:25px;background:var(--acc);box-shadow:0 0 10px var(--acc)}
+.mod-row .mn{font:700 19px Rajdhani,sans-serif;color:#eef6ff;display:block}
+.mod-row .md{font:500 15px Rajdhani,sans-serif;color:#8fa3bd}
+.mod-row .mr{margin-left:auto;font:700 13px Orbitron,sans-serif;letter-spacing:.14em;color:var(--acc)}
+
+/* ---------- DISC SCANNER MODAL ---------- */
+#modal-discs{position:absolute;inset:0;z-index:50;background:rgba(2,5,12,.84);backdrop-filter:blur(10px);display:none;align-items:center;justify-content:center}
+#modal-discs.on{display:flex}
+.modal-box{width:min(1140px,calc(100% - 96px));max-height:calc(100% - 140px);background:#060f20;border:1px solid color-mix(in srgb,var(--acc) 55%,#274368);box-shadow:0 28px 90px rgba(0,0,0,.85);padding:26px 30px;display:flex;flex-direction:column;gap:16px;position:relative}
+.modal-box:before{content:"";position:absolute;left:-1px;top:-1px;width:22px;height:22px;border-left:2px solid var(--acc);border-top:2px solid var(--acc)}
+.modal-head{display:flex;align-items:center;justify-content:space-between}
+.modal-head h3{font:900 22px Orbitron,sans-serif;letter-spacing:.12em}
+.disc-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 18px;overflow-y:auto;max-height:460px;padding-right:6px}
+.dg-row{display:flex;align-items:center;gap:10px;padding:8px 10px;background:rgba(2,8,18,.6);border:1px solid rgba(255,255,255,.08)}
+.dg-row .dn{flex:1;font:700 16px Rajdhani,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dg-row .ds{font:700 12px Orbitron,sans-serif;letter-spacing:.1em}
+
+@media (prefers-reduced-motion:reduce){
+  #s-title .col,#s-title .press,.progress.indet i,#boot .b-log{animation:none}
+  #s-coll .hero img{animation:none}
+}
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage">
+
+  <!-- ================= 1. TITLE (ATTRACT) ================= -->
+  <section class="screen" id="s-title">
+    <div class="wall"></div>
+    <div class="shade"></div>
+    <div class="fade"></div>
+    <div class="center">
+      <div id="title-emblem"></div>
+      <h1>NEST PROGRAM</h1>
+      <div class="eras" id="title-eras"></div>
+      <div class="press">PRESS START</div>
+    </div>
+    <div class="foot">
+      <span id="title-foot-meta">11 TITLES / PS1 · PS2 · PSP / 1997–2005</span>
+      <span>RECOMPILED · NATIVE · YOURS TO DUMP</span>
+    </div>
+  </section>
+
+  <!-- ================= 2. COLLECTION (MAIN LAUNCHER) ================= -->
+  <section class="screen on" id="s-coll">
+    <div class="bg"></div>
+    <div class="wash"></div>
+    <div class="water"></div>
+    <div class="year"></div>
+    <div class="topbar" data-top="COLLECTION"></div>
+    <div class="list" id="coll-list"></div>
+    <div class="hero" id="coll-hero"></div>
+    <div class="scrim"></div>
+    <div class="info" id="coll-info"></div>
+    <div class="hints" id="coll-hints"></div>
+  </section>
+
+  <!-- ================= 3. MISSION BRIEFING ================= -->
+  <section class="screen" id="s-mis">
+    <div class="bg"></div>
+    <div class="wash"></div>
+    <div class="grid"></div>
+    <div class="topbar" data-top="COLLECTION"></div>
+    <div class="left" id="mis-left"></div>
+    <img class="patch" id="mis-patch" alt="">
+    <div class="cover-tools" id="mis-cover-tools"></div>
+    <div class="brief" id="mis-brief"></div>
+    <div class="linked" id="mis-linked"></div>
+    <div class="hints" id="mis-hints"></div>
+  </section>
+
+  <!-- ================= 4. MODS & TEXTURES ================= -->
+  <section class="screen" id="s-mods">
+    <div class="subbg"></div>
+    <div class="subgrid"></div>
+    <div class="topbar" data-top="MODS"></div>
+    <div class="scope-bar" id="mods-scope"></div>
+    <div class="set-body" id="mods-body"></div>
+    <div class="hints" id="mods-hints"></div>
+  </section>
+
+  <!-- ================= 5. UNIFIED SETTINGS ================= -->
+  <section class="screen" id="s-settings">
+    <div class="subbg"></div>
+    <div class="subgrid"></div>
+    <div class="topbar" data-top="SETTINGS"></div>
+    <div class="scope-bar" id="set-scope"></div>
+    <div class="set-body">
+      <div class="panel set-main">
+        <div class="stabs" id="set-tabs"></div>
+        <div class="srows" id="set-rows"></div>
+        <div class="set-foot" id="set-foot"></div>
+      </div>
+      <div class="set-side" id="set-side"></div>
+    </div>
+    <div class="hints" id="set-hints"></div>
+  </section>
+
+  <!-- ================= DISC FOLDER MODAL ================= -->
+  <div id="modal-discs" role="dialog" aria-modal="true" aria-label="Disc Library Scanner">
+    <div class="modal-box" id="modal-discs-box"></div>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <!-- ================= 0. SYSTEM INITIALIZATION OVERLAY ================= -->
+  <div id="boot" aria-label="NEST Program Initializing">
+    <div class="b-scan"></div>
+    <div class="b-vig"></div>
+    <div class="b-hud">
+      <div class="b-com" id="boot-com">
+        <div class="tag">COM</div>
+        <div class="line">Main System: Initializing NEST Program.</div>
+      </div>
+      <div class="b-wing left" id="boot-wl"><div class="b-log" id="boot-log-l"></div></div>
+      <div class="b-wing right" id="boot-wr"><div class="b-log" id="boot-log-r"></div></div>
+      <div class="b-mini l" id="boot-ml">
+        <div>SYS.KERNEL // 0x004A1F</div>
+        <i style="width:86%"></i><i style="width:62%"></i><i style="width:94%"></i><i style="width:48%"></i>
+      </div>
+      <div class="b-mini r" id="boot-mr">
+        <div>BUS.ALLOC // 48.0KHZ</div>
+        <i style="width:78%"></i><i style="width:92%"></i><i style="width:55%"></i><i style="width:80%"></i>
+      </div>
+      <div class="b-scopes" id="boot-scopes">
+        <canvas id="boot-scope" width="330" height="205"></canvas>
+      </div>
+      <div class="b-tags">
+        <span class="b-tag" id="boot-t1">NS-010000</span>
+        <span class="b-tag" id="boot-t2">RECOMP-BUS</span>
+        <span class="b-tag" id="boot-t3">EN-SYNC</span>
+      </div>
+      <div class="b-center">
+        <div class="b-main" id="boot-main">MAIN SYSTEM</div>
+        <div class="b-line" id="boot-line"></div>
+        <div class="b-sub" id="boot-sub">INITIALIZING</div>
+        <div class="b-checks">
+          <div class="b-chk" id="boot-c0"><span class="sq"></span><span class="lbl">CATALOG INDEX</span><span class="dots"></span><span class="sl">///</span><span class="val">--</span></div>
+          <div class="b-chk" id="boot-c1"><span class="sq"></span><span class="lbl">RECOMP RUNTIME</span><span class="dots"></span><span class="sl">///</span><span class="val">--</span></div>
+          <div class="b-chk" id="boot-c2"><span class="sq"></span><span class="lbl">UNIFIED CONFIG</span><span class="dots"></span><span class="sl">///</span><span class="val">--</span></div>
+          <div class="b-chk" id="boot-c3"><span class="sq"></span><span class="lbl">AUDIO / DISC BUS</span><span class="dots"></span><span class="sl">///</span><span class="val">--</span></div>
+        </div>
+      </div>
+      <div class="b-gauge" id="boot-gauge">
+        <div class="b-bar"><i id="boot-fill"></i></div>
+        <div class="b-ticks"></div>
+        <div class="b-pct" id="boot-pct">000</div>
+      </div>
+      <div class="b-skip">CLICK OR PRESS ANY KEY TO SKIP</div>
+    </div>
+  </div>
+
+</div></div>
+
+<script src="/fontsvar.js"></script>
+<script src="/covers.js"></script>
+<script>
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const TOKEN = $('meta[name="affogato-token"]').content;
+const AR = {PS1: 1, PS2: 300 / 424, PSP: 300 / 510};
+
+let S = null;                   // live GET /api/state
+let screen = "coll";            // title | coll | mis | mods | settings
+let selIdx = 3;                 // default to Armored Core 2 (Phobos)
+let setScope = "unified";       // "unified" | game id ("ac2", "aa", ...)
+let setTab = 0;                 // index into S.catalog.tabs
+let setRowIdx = 0;
+let bindingKey = null;
+let discModalOpen = false;
+let bootActive = true;
+let lastHeroKey = "";
+let toastTimer = 0;
+let lastInputKind = "keyboard";
+let lastPadStyle = null;
+const coverCache = {};          // procedural placeholder blob URLs
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const accOf = t => (t.cover && t.cover.light) ? "#7fb2e6" : ((t.cover && t.cover.acc) || "#3fb4ff");
+const eraOf = key => (S?.eras || []).find(e => e.key === key) || {key, name: key.toUpperCase(), acc: "#3fb4ff", plat: "", years: ""};
+
+function coverURL(t) {
+  if (t.cover_url) return t.cover_url;
+  if (!coverCache[t.id]) {
+    const merged = Object.assign({}, t, t.cover || {});
+    coverCache[t.id] = URL.createObjectURL(new Blob([NestCovers.coverSVG(merged, window.FONTS || "")], {type: "image/svg+xml"}));
+  }
+  return coverCache[t.id];
+}
+
+function formatTime(secs) {
+  const s = Math.max(0, Math.floor(secs || 0));
+  if (!s) return "--";
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  return h ? `${h} h ${String(m).padStart(2, "0")} m` : `${Math.max(1, m)} m`;
+}
+
+function formatBytes(n) {
+  if (!n) return "";
+  return n >= 1e9 ? (n / 1e9).toFixed(2) + " GB" : (n / 1e6).toFixed(1) + " MB";
+}
+
+function currentClock() {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+function toast(msg, bad = false, ms = 4500) {
+  const el = $("#toast");
+  el.textContent = msg;
+  el.classList.toggle("bad", bad);
+  el.classList.add("on");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("on"), ms);
+}
+
+// ---------------------------------------------------------------- API
+async function api(path, body) {
+  const post = body !== undefined;
+  const r = await fetch("/api/" + path, {
+    method: post ? "POST" : "GET",
+    cache: "no-store",
+    headers: post ? {"X-Affogato-Token": TOKEN, "Content-Type": "application/json"} : {"X-Affogato-Token": TOKEN},
+    body: post ? JSON.stringify(body) : undefined,
+  });
+  let j = {};
+  try { j = await r.json(); } catch {}
+  if (!r.ok) throw new Error(j.error || `Launcher error ${r.status}`);
+  return j;
+}
+
+async function post(path, body = {}) {
+  try {
+    const res = await api(path, body);
+    await refresh();
+    return res;
+  } catch (e) {
+    SFX.play("denied");
+    toast(e instanceof TypeError ? "Can't reach NEST launcher." : e.message, true);
+    return null;
+  }
+}
+
+async function refresh() {
+  try {
+    S = await api("state");
+    render();
+  } catch {}
+}
+
+// ---------------------------------------------------------------- Web Audio SFX (Affogato style)
+const SFX = (() => {
+  let ctx = null, bufs = null;
+  const lastAt = {};
+  function makeBuf(sr, dur, fn) {
+    const n = Math.ceil(sr * dur), b = ctx.createBuffer(2, n, sr);
+    fn(b.getChannelData(0), b.getChannelData(1), sr);
+    return b;
+  }
+  function addPulse(l, r, o) {
+    const sr = ctx.sampleRate, i0 = Math.floor((o.s || 0) * sr), n = Math.floor(o.d * sr);
+    let ph = 0;
+    for (let i = 0; i < n && i0 + i < l.length; i++) {
+      const t = i / sr, f = o.f1 + (o.f0 - o.f1) * Math.exp(-t / (o.pt || 0.005));
+      ph += 2 * Math.PI * f / sr;
+      const env = Math.min(1, t / (o.atk || 0.0015)) * Math.exp(-t / (o.tau || 0.025));
+      const v = Math.sin(ph) * env * (o.amp || 0.25);
+      l[i0 + i] += v; r[i0 + i] += v;
+    }
+  }
+  function initContext() {
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      ctx = new AC();
+      const sr = ctx.sampleRate;
+      bufs = {
+        move: makeBuf(sr, 0.045, (l, r) => addPulse(l, r, {d: 0.04, f0: 980, f1: 720, tau: 0.012, amp: 0.16})),
+        step: makeBuf(sr, 0.055, (l, r) => addPulse(l, r, {d: 0.05, f0: 1180, f1: 880, tau: 0.016, amp: 0.18})),
+        tab: makeBuf(sr, 0.08, (l, r) => {
+          addPulse(l, r, {s: 0, d: 0.04, f0: 660, f1: 620, tau: 0.015, amp: 0.15});
+          addPulse(l, r, {s: 0.032, d: 0.045, f0: 990, f1: 930, tau: 0.018, amp: 0.16});
+        }),
+        confirm: makeBuf(sr, 0.11, (l, r) => {
+          addPulse(l, r, {s: 0, d: 0.05, f0: 760, f1: 740, tau: 0.02, amp: 0.18});
+          addPulse(l, r, {s: 0.04, d: 0.07, f0: 1140, f1: 1100, tau: 0.028, amp: 0.2});
+        }),
+        back: makeBuf(sr, 0.09, (l, r) => {
+          addPulse(l, r, {s: 0, d: 0.045, f0: 760, f1: 620, tau: 0.018, amp: 0.16});
+          addPulse(l, r, {s: 0.035, d: 0.05, f0: 520, f1: 420, tau: 0.02, amp: 0.15});
+        }),
+        denied: makeBuf(sr, 0.14, (l, r) => {
+          addPulse(l, r, {s: 0, d: 0.06, f0: 240, f1: 200, tau: 0.025, amp: 0.22});
+          addPulse(l, r, {s: 0.065, d: 0.07, f0: 210, f1: 170, tau: 0.025, amp: 0.2});
+        }),
+        sortie: makeBuf(sr, 0.26, (l, r) => {
+          addPulse(l, r, {s: 0, d: 0.08, f0: 620, f1: 587, tau: 0.03, amp: 0.22});
+          addPulse(l, r, {s: 0.045, d: 0.09, f0: 820, f1: 784, tau: 0.035, amp: 0.24});
+          addPulse(l, r, {s: 0.09, d: 0.16, f0: 1095, f1: 1046, tau: 0.055, amp: 0.26});
+        }),
+        bootStep: makeBuf(sr, 0.042, (l, r) => addPulse(l, r, {d: 0.036, f0: 1320, f1: 1180, tau: 0.011, amp: 0.11})),
+        bootReady: makeBuf(sr, 0.24, (l, r) => {
+          addPulse(l, r, {s: 0, d: 0.075, f0: 880, f1: 880, tau: 0.028, amp: 0.15});
+          addPulse(l, r, {s: 0.055, d: 0.16, f0: 1320, f1: 1318, tau: 0.06, amp: 0.17});
+        }),
+      };
+    }
+    return ctx;
+  }
+  function unlock() {
+    const c = initContext();
+    if (!c) return false;
+    if (c.state === "suspended") c.resume().then(() => BGM.onUnlock()).catch(() => {});
+    else if (c.state === "running") BGM.onUnlock();
+    return true;
+  }
+  function context(create = true) {
+    return create ? initContext() : ctx;
+  }
+  function gainVal() {
+    const raw = S?.unified_settings?.master_volume;
+    const pct = Math.max(0, Math.min(100, Number.isFinite(+raw) ? +raw : 50));
+    const lv = pct / 100;
+    return lv * lv * 0.7;
+  }
+  function play(name) {
+    if (name === "move" || name === "step") {
+      const now = performance.now();
+      if (now - (lastAt[name] || 0) < 28) return;
+      lastAt[name] = now;
+    }
+    if (!ctx || !bufs?.[name] || ctx.state !== "running") return;
+    const g = gainVal();
+    if (g <= 0) return;
+    const src = ctx.createBufferSource();
+    src.buffer = bufs[name];
+    const gn = ctx.createGain();
+    gn.gain.value = g;
+    src.connect(gn); gn.connect(ctx.destination);
+    src.start();
+  }
+  addEventListener("pointerdown", unlock, {capture: true, passive: true});
+  addEventListener("keydown", unlock, {capture: true, passive: true});
+  return {play, unlock, context};
+})();
+
+// ---------------------------------------------------------------- Per-game BGM crossfade engine
+const BGM = (() => {
+  const CROSSFADE_SEC = 0.85;
+  const SWITCH_DEBOUNCE_MS = 90;
+  const bufferCache = new Map(); // url -> Promise<AudioBuffer | null>
+  let master = null;
+  let active = null;             // { url, src, gain }
+  let desiredUrl = null;
+  let pendingTimer = 0;
+  let muted = false;
+  let switchGen = 0;
+
+  try { muted = localStorage.getItem("nest.bgm.muted") === "1"; } catch {}
+
+  function targetMasterGain() {
+    if (muted) return 0;
+    const raw = S?.unified_settings?.master_volume;
+    const pct = Math.max(0, Math.min(100, Number.isFinite(+raw) ? +raw : 50));
+    const lv = pct / 100;
+    const duck = (screen === "settings" || screen === "mods") ? 0.65 : 1.0;
+    return lv * lv * 0.55 * duck;
+  }
+
+  function ensureMaster() {
+    const ctx = SFX.context(true);
+    if (!ctx) return null;
+    if (!master) {
+      master = ctx.createGain();
+      master.gain.value = targetMasterGain();
+      master.connect(ctx.destination);
+    }
+    return ctx;
+  }
+
+  function updateVolume() {
+    const ctx = SFX.context(false);
+    if (!ctx || !master) return;
+    const now = ctx.currentTime;
+    const g = targetMasterGain();
+    master.gain.cancelScheduledValues(now);
+    master.gain.setValueAtTime(master.gain.value, now);
+    master.gain.linearRampToValueAtTime(g, now + 0.14);
+  }
+
+  function loadBuffer(url) {
+    if (bufferCache.has(url)) return bufferCache.get(url);
+    const p = (async () => {
+      try {
+        const res = await fetch(url, {cache: "force-cache"});
+        if (!res.ok) return null;
+        const arr = await res.arrayBuffer();
+        const ctx = ensureMaster();
+        if (!ctx) return null;
+        return await ctx.decodeAudioData(arr);
+      } catch {
+        bufferCache.delete(url);
+        return null;
+      }
+    })();
+    bufferCache.set(url, p);
+    return p;
+  }
+
+  function fadeOutVoice(voice, dur = CROSSFADE_SEC) {
+    if (!voice) return;
+    const ctx = SFX.context(false);
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    try {
+      const cur = Math.max(0, voice.gain.gain.value);
+      voice.gain.gain.cancelScheduledValues(now);
+      voice.gain.gain.setValueAtTime(cur, now);
+      voice.gain.gain.linearRampToValueAtTime(0, now + dur);
+      voice.src.stop(now + dur + 0.05);
+      voice.src.onended = () => {
+        try { voice.src.disconnect(); } catch {}
+        try { voice.gain.disconnect(); } catch {}
+      };
+    } catch {}
+  }
+
+  async function commit(url, gen) {
+    if (gen !== switchGen) return;
+
+    if (!url) {
+      if (active) {
+        fadeOutVoice(active, CROSSFADE_SEC);
+        active = null;
+      }
+      return;
+    }
+
+    if (active && active.url === url) {
+      updateVolume();
+      return;
+    }
+
+    const ctx = ensureMaster();
+    if (!ctx) return;
+    if (ctx.state === "suspended") {
+      try { await ctx.resume(); } catch {}
+      if (gen !== switchGen) return;
+      if (ctx.state !== "running") return;
+    }
+
+    const buf = await loadBuffer(url);
+    if (gen !== switchGen) return;
+    if (!buf) {
+      if (active) {
+        fadeOutVoice(active, CROSSFADE_SEC);
+        active = null;
+      }
+      return;
+    }
+    if (ctx.state !== "running") return;
+
+    const prev = active;
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+
+    const gain = ctx.createGain();
+    const fadeInDur = prev ? CROSSFADE_SEC : 0.15;
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(1, now + fadeInDur);
+
+    src.connect(gain);
+    gain.connect(master);
+    src.start(now);
+
+    active = {url, src, gain};
+    if (prev) fadeOutVoice(prev, CROSSFADE_SEC);
+    updateVolume();
+  }
+
+  function desiredForState() {
+    if (!S || muted || bootActive) return null;
+    if (S.titles.some(t => t.running)) return null;
+    if (screen === "title") return null;
+    const t = S.titles[selIdx];
+    return t?.music_url || null;
+  }
+
+  function sync(immediate = false) {
+    const nextUrl = desiredForState();
+    updateVolume();
+    if (nextUrl === desiredUrl && (nextUrl === null ? !active : active?.url === nextUrl)) {
+      return;
+    }
+    desiredUrl = nextUrl;
+    clearTimeout(pendingTimer);
+    const gen = ++switchGen;
+
+    if (nextUrl) loadBuffer(nextUrl);
+
+    if (immediate) {
+      commit(nextUrl, gen);
+    } else {
+      pendingTimer = setTimeout(() => commit(nextUrl, gen), SWITCH_DEBOUNCE_MS);
+    }
+  }
+
+  function fadeOutNow() {
+    desiredUrl = null;
+    clearTimeout(pendingTimer);
+    const gen = ++switchGen;
+    commit(null, gen);
+  }
+
+  function onUnlock() {
+    const ctx = SFX.context(false);
+    if (!ctx || ctx.state !== "running") return;
+    if (desiredUrl && active?.url !== desiredUrl) {
+      const gen = ++switchGen;
+      commit(desiredUrl, gen);
+    }
+  }
+
+  function toggleMute() {
+    muted = !muted;
+    try { localStorage.setItem("nest.bgm.muted", muted ? "1" : "0"); } catch {}
+    sync(true);
+    return muted;
+  }
+
+  return {
+    sync,
+    fadeOutNow,
+    onUnlock,
+    updateVolume,
+    toggleMute,
+    preload: url => { if (url) loadBuffer(url); },
+    isMuted: () => muted,
+  };
+})();
+
+// ---------------------------------------------------------------- shared visual components
+function emblemSVG(sz) {
+  const E = S?.eras || [];
+  const r = sz / 2, ring = r - 6;
+  const uid = "ep" + sz;
+  return `<svg width="${sz}" height="${sz}" viewBox="0 0 ${sz} ${sz}" aria-hidden="true">
+    <defs>
+      <path id="${uid}" d="M ${r} ${r} m -${ring - 20} 0 a ${ring - 20} ${ring - 20} 0 1 1 ${2 * (ring - 20)} 0 a ${ring - 20} ${ring - 20} 0 1 1 -${2 * (ring - 20)} 0"/>
+      <radialGradient id="eg${sz}"><stop offset="0" stop-color="#16345c"/><stop offset="1" stop-color="#050d1c"/></radialGradient>
+    </defs>
+    <circle cx="${r}" cy="${r}" r="${ring}" fill="#07090e" stroke="#ff8a3a" stroke-width="2" stroke-dasharray="1 5"/>
+    <circle cx="${r}" cy="${r}" r="${Math.max(4, ring - 34 * (sz / 230))}" fill="url(#eg${sz})" stroke="#fff" stroke-width="${sz > 100 ? 2 : 1.3}"/>
+    ${sz >= 120 ? `<text font-family="Orbitron" font-weight="900" font-size="${sz * 0.065}" letter-spacing="${sz * 0.02}" fill="#fff"><textPath href="#${uid}" startOffset="2%">NEST PROGRAM</textPath></text>
+    <text font-family="Orbitron" font-weight="900" font-size="${sz * 0.065}" letter-spacing="${sz * 0.02}" fill="#ffd23a"><textPath href="#${uid}" startOffset="52%">ARMORED CORE</textPath></text>` : ""}
+    ${E.map((e, i) => {
+      const a = -Math.PI / 2 + i * 2 * Math.PI / Math.max(1, E.length);
+      const rr = sz >= 120 ? ring - 62 : ring * 0.56;
+      return `<circle cx="${r + Math.cos(a) * rr}" cy="${r + Math.sin(a) * rr}" r="${sz * 0.038}" fill="${e.acc}"/>`;
+    }).join("")}
+    <polygon points="${[0, 1, 2, 3, 4, 5].map(i => {
+      const a = Math.PI / 6 + i * Math.PI / 3;
+      return `${r + Math.cos(a) * sz * 0.14},${r + Math.sin(a) * sz * 0.14}`;
+    }).join(" ")}" fill="none" stroke="#3fb4ff" stroke-width="${sz > 100 ? 3 : 1.6}"/>
+    <ellipse cx="${r}" cy="${r}" rx="${ring * 0.68}" ry="${sz * 0.08}" transform="rotate(-20 ${r} ${r})" fill="none" stroke="#5fe0ff" stroke-width="${sz > 100 ? 2.5 : 1.4}"/>
+    <circle cx="${r}" cy="${r}" r="${sz * 0.055}" fill="#ff6a2f"/>
+  </svg>`;
+}
+
+function caseHTML(t, h) {
+  const w = Math.round((h - 10) * (AR[t.plat] || 0.7)) + (t.plat === "PS1" ? 15 : 12);
+  return `<div class="case ${t.plat}" style="height:${h}px;width:${w}px"><div class="cov"><img src="${coverURL(t)}" alt=""></div></div>`;
+}
+
+function statusBadge(t) {
+  if (t.running) return `<span class="status running"><i></i>Running</span>`;
+  if (t.status === "playable") {
+    const ver = t.installed_version ? ` · v${esc(t.installed_version)}` : (t.download?.latest_version ? ` · v${esc(t.download.latest_version)}` : "");
+    return `<span class="status playable"><i></i>Playable${ver}</span>`;
+  }
+  if (t.status === "dev") return `<span class="status dev"><i></i>In development</span>`;
+  return `<span class="status planned"><i></i>Planned</span>`;
+}
+
+function promptMode() {
+  const pref = String(S?.unified_settings?.button_prompts || "auto").toLowerCase();
+  if (["playstation", "xbox", "switch", "keyboard"].includes(pref)) return pref;
+  if (lastInputKind === "gamepad") return lastPadStyle || "xbox";
+  return "xbox";
+}
+
+function promptGlyph(kind) {
+  const m = promptMode();
+  if (m === "keyboard") {
+    const map = {a: "ENTER", b: "ESC", x: "X", y: "Y", lb: "[", rb: "]", del: "DEL"};
+    return `<i class="btn key">${map[kind] || kind.toUpperCase()}</i>`;
+  }
+  if (m === "playstation") {
+    const map = {a: ["✕", "x"], b: ["○", "b"], x: ["□", "x"], y: ["△", "a"], lb: ["L1", "sh"], rb: ["R1", "sh"], del: ["△", "a"]};
+    const [lbl, cls] = map[kind] || [kind, "sh"];
+    return `<i class="btn ${cls}">${lbl}</i>`;
+  }
+  if (m === "switch") {
+    const map = {a: ["B", "a"], b: ["A", "b"], x: ["Y", "x"], y: ["X", "y"], lb: ["L", "sh"], rb: ["R", "sh"], del: ["X", "y"]};
+    const [lbl, cls] = map[kind] || [kind, "sh"];
+    return `<i class="btn ${cls}">${lbl}</i>`;
+  }
+  const map = {a: ["A", "a"], b: ["B", "b"], x: ["X", "x"], y: ["Y", "y"], lb: ["LB", "sh"], rb: ["RB", "sh"], del: ["Y", "y"]};
+  const [lbl, cls] = map[kind] || [kind, "sh"];
+  return `<i class="btn ${cls}">${lbl}</i>`;
+}
+
+function renderTopbars() {
+  const sum = S.summary;
+  $$(".topbar").forEach(bar => {
+    const active = bar.dataset.top;
+    bar.innerHTML = `
+      <div class="brand" data-go="title" title="Return to Title Screen">
+        ${emblemSVG(46)}
+        <div><b>NEST PROGRAM</b></div>
+      </div>
+      <nav>
+        <button class="${active === "COLLECTION" ? "on" : ""}" data-go="coll">COLLECTION</button>
+        <button class="${active === "MODS" ? "on" : ""}" data-go="mods">MODS</button>
+        <button class="${active === "SETTINGS" ? "on" : ""}" data-go="settings">SETTINGS</button>
+      </nav>
+      <div class="right">
+        <button class="pillbtn" data-act="open-discs" title="Configure & scan Disc Folder">DISCS ${sum.discs_verified}/${sum.total_titles}</button>
+        <button class="iconbtn ${BGM.isMuted() ? "muted" : ""}" data-act="toggle-bgm" title="${BGM.isMuted() ? "Unmute" : "Mute"} preview music">${BGM.isMuted() ? "✕" : "♪"}</button>
+        <button class="iconbtn" data-go="settings" title="Unified Settings">⚙</button>
+        <span class="clock">${currentClock()}</span>
+      </div>`;
+  });
+}
+
+// ---------------------------------------------------------------- 1. TITLE SCREEN
+let titleBuilt = false;
+function renderTitle() {
+  if (titleBuilt || !S) return;
+  titleBuilt = true;
+  const T = S.titles;
+  let html = "";
+  for (let c = 0; c < 18; c++) {
+    const order = T.map((_, i) => T[(i * 3 + c * 5) % T.length]);
+    let items = "";
+    for (let k = 0; k < 2; k++) items += order.map(t => `<img src="${coverURL(t)}" alt="">`).join("");
+    html += `<div class="col ${c % 2 ? "dn" : ""}" style="animation-duration:${70 + c * 6}s">${items}</div>`;
+  }
+  $("#s-title .wall").innerHTML = html;
+  $("#title-emblem").innerHTML = emblemSVG(230);
+  $("#title-eras").innerHTML = S.eras.map(e => `<span style="color:${e.acc};border-color:${e.acc}55">${esc(e.name)}</span>`).join("");
+  const yrs = T.map(t => t.year).filter(Boolean);
+  const plats = [...new Set(T.map(t => t.plat))];
+  const foot = $("#title-foot-meta");
+  if (foot && yrs.length) foot.textContent = `${T.length} TITLES / ${plats.join(" · ")} / ${Math.min(...yrs)}–${Math.max(...yrs)}`;
+}
+
+// ---------------------------------------------------------------- 2. COLLECTION SCREEN
+function primaryActionFor(t) {
+  if (t.status !== "playable") {
+    return {kind: "disabled", label: t.status === "dev" ? "IN DEVELOPMENT" : "NOT YET RECOMPILED", cls: "dis"};
+  }
+  if (t.running) {
+    return {kind: "running", label: "● RUNNING", cls: "live"};
+  }
+  if (t.download?.busy) {
+    return {kind: "cancel", label: "✕ CANCEL DOWNLOAD", cls: "warn"};
+  }
+  if (!t.installed) {
+    const app = (t.release && t.release.app_name) || t.code;
+    return {kind: "install", label: `⬇ DOWNLOAD ${app.toUpperCase()}`, cls: ""};
+  }
+  if (t.disc.status !== "verified") {
+    return {kind: "disc", label: "◎ SELECT DISC IMAGE", cls: "warn"};
+  }
+  return {kind: "play", label: "▶ LAUNCH", cls: ""};
+}
+
+function readinessLine(t) {
+  if (t.status !== "playable") {
+    if (t.disc.status === "verified") {
+      return {cls: "ok", text: `Disc verified (${t.disc.boot}). Slot reserved for future recomp.`};
+    }
+    return {cls: "", text: "Recomp not released yet. You can still assign your disc in Mission Briefing."};
+  }
+  if (t.running) return {cls: "ok", text: `${t.name} is currently running.`};
+  if (t.download?.busy) return {cls: "warn", text: t.download.message || "Working..."};
+  if (t.download?.error) return {cls: "bad", text: t.download.message || t.download.error};
+  if (!t.installed) {
+    const v = t.download?.latest_version ? `v${t.download.latest_version} (${formatBytes(t.download.asset_size)})` : "GitHub release";
+    return {cls: "warn", text: `Not installed yet · ${v} ready to download.`};
+  }
+  if (t.disc.status !== "verified") {
+    return {cls: "warn", text: t.disc.message || "Select your PS2 disc image to play."};
+  }
+  if (t.download?.update_available) {
+    return {cls: "ok", text: `Ready · ${t.disc.boot} ✓ · Update v${t.download.latest_version} available.`};
+  }
+  return {cls: "ok", text: `Ready for sortie · ${t.disc.boot} ✓`};
+}
+
+function renderColl() {
+  const T = S.titles, t = T[selIdx];
+  const root = $("#s-coll");
+  root.style.setProperty("--acc", accOf(t));
+  const cov = coverURL(t);
+  root.querySelector(".bg").style.backgroundImage = `url("${cov}")`;
+  root.querySelector(".water").textContent = t.code;
+  root.querySelector(".year").textContent = t.year;
+
+  let listHTML = "";
+  S.eras.forEach(e => {
+    listHTML += `<div class="era" style="--ea:${e.acc}"><b>${esc(e.name)}</b> ${esc(e.plat)} · ${esc(e.years)}</div>`;
+    T.forEach((x, i) => {
+      if (x.era !== e.key) return;
+      const dotStyle = x.running
+        ? "background:#5fe0ff;box-shadow:0 0 8px #5fe0ff"
+        : x.ready
+          ? "background:#5cff9d;box-shadow:0 0 8px #5cff9d"
+          : x.status === "playable"
+            ? "background:#ffd23a;box-shadow:0 0 8px #ffd23a"
+            : x.disc.status === "verified"
+              ? "background:#5fa8ff"
+              : "background:transparent;border:1.5px solid #5d7090";
+      listHTML += `<button class="row ${i === selIdx ? "sel" : ""}" data-idx="${i}">
+        <span class="m">${esc(x.mission)}</span>
+        <span class="n">${esc(x.short_name || x.name)}</span>
+        ${x.favorite ? `<span class="fav" title="Favorite">★</span>` : ""}
+        <span class="chip ${x.plat}">${x.plat}</span>
+        <span class="y">${x.year}</span>
+        <span class="st" style="${dotStyle}"></span>
+      </button>`;
+    });
+  });
+  $("#coll-list").innerHTML = listHTML;
+  const selEl = $("#coll-list .row.sel");
+  if (selEl) selEl.scrollIntoView({block: "nearest"});
+
+  // Animate hero only when selected title or cover actually changes
+  const heroKey = `${t.id}:${cov}`;
+  if (heroKey !== lastHeroKey) {
+    lastHeroKey = heroKey;
+    const focus = (t.cover && t.cover.focus) || "center 30%";
+    $("#coll-hero").innerHTML = `<div class="art"><img src="${cov}" style="object-position:${esc(focus)}" alt=""><div class="scan"></div></div><div class="edge"></div>`;
+  }
+
+  const prim = primaryActionFor(t);
+  const ready = readinessLine(t);
+  const dl = t.download || {};
+  const pct = dl.total > 0 ? Math.min(100, Math.round(100 * dl.downloaded / dl.total)) : 0;
+  const showProg = dl.busy;
+
+  $("#coll-info").innerHTML = `
+    <div class="mis">MISSION ${esc(t.mission)} · ${esc(eraOf(t.era).name)}</div>
+    <h2>${esc(t.name.toUpperCase())}</h2>
+    <div class="code">${esc(t.code)}</div>
+    <div class="meta">
+      <span class="chip ${t.plat}">${t.plat}</span>
+      <span class="chip" style="color:#8fa3bd">${t.year}</span>
+      ${statusBadge(t)}
+    </div>
+    <p>${esc(t.blurb)}</p>
+    <div class="readiness ${ready.cls}">${esc(ready.text)}</div>
+    ${showProg ? `<div class="progress ${dl.total ? "" : "indet"}"><i style="width:${pct}%"></i></div>` : ""}
+    <div class="actions">
+      <button class="cta ${prim.cls}" data-primary="${prim.kind}" ${prim.kind === "disabled" ? "disabled" : ""}>
+        ${prim.label}
+        ${prim.kind !== "disabled" ? `<span class="k">${promptMode() === "keyboard" ? "ENTER" : "A"}</span>` : ""}
+      </button>
+      ${t.installed && dl.update_available && !dl.busy ? `<button class="cta warn" style="height:44px;font-size:14px" data-act="install-cur">⬇ UPDATE TO v${esc(dl.latest_version)}</button>` : ""}
+      <button class="cta ghost" data-go="mis">MISSION BRIEFING<span class="k">X</span></button>
+      <div class="subact">
+        <button class="cta ghost" data-act="open-game-settings">SETTINGS</button>
+        <button class="cta ghost" data-act="open-game-mods">MODS</button>
+      </div>
+    </div>`;
+
+  $("#coll-hints").innerHTML = `
+    <button class="hact" data-primary="${prim.kind}">${promptGlyph("a")}${prim.kind === "play" ? "Launch" : prim.kind === "install" ? "Download" : prim.kind === "disc" ? "Select Disc" : "Select"}</button>
+    <button class="hact" data-go="mis">${promptGlyph("x")}Briefing</button>
+    <button class="hact" data-act="fav">${promptGlyph("y")}${t.favorite ? "Unfavorite" : "Favorite"}</button>
+    <button class="hact" data-act="era-prev">${promptGlyph("lb")}</button>
+    <button class="hact" data-act="era-next">${promptGlyph("rb")}Era</button>
+    <button class="hact sp" data-go="title">${promptGlyph("b")}Title</button>`;
+}
+
+// ---------------------------------------------------------------- 3. MISSION BRIEFING
+function summarizeDisplay(t) {
+  const vals = t.settings?.values || S.unified_settings || {};
+  const resMap = {original: "1x", "2x": "2x", "3x": "3x", "4x": "4x", "5x": "5x", "6x": "4K", display: "Native"};
+  const res = resMap[vals.resolution || "original"] || vals.resolution;
+  const fps = (vals.frame_rate || "60") === "unlocked" ? "Unlocked" : (vals.frame_rate || "60") === "display" ? "Display Hz" : `${vals.frame_rate || "60"} Hz`;
+  const hdr = (vals.hdr || "off") === "on" ? " · HDR10" : "";
+  const asp = vals.aspect || "4:3";
+  return `${res} · ${fps}${hdr} · ${asp}`;
+}
+
+function summarizeMods(t) {
+  const vals = t.settings?.values || S.unified_settings || {};
+  const parts = [];
+  if ((vals.hd_textures || "on") === "on") parts.push(`HD ${vals.hd_texture_scale || "4x"}`);
+  if ((vals.hd_fonts || "on") === "on") parts.push("HD Fonts");
+  const files = t.texture_pack?.files || 0;
+  if ((vals.texture_pack || "on") === "on" && files > 0) parts.push(`${files} custom`);
+  return parts.length ? parts.join(" · ") : "Original assets";
+}
+
+function renderMis() {
+  const t = S.titles[selIdx];
+  const root = $("#s-mis");
+  root.style.setProperty("--acc", accOf(t));
+  const cov = coverURL(t);
+  root.querySelector(".bg").style.backgroundImage = `url("${cov}")`;
+
+  const H = t.plat === "PS1" ? 420 : t.plat === "PS2" ? 560 : 580;
+  $("#mis-left").innerHTML = `<div class="case3d"><div class="front">${caseHTML(t, H)}</div></div>`;
+
+  const pi = $("#mis-patch");
+  if (t.patch) { pi.src = t.patch; pi.style.display = ""; } else { pi.style.display = "none"; }
+
+  $("#mis-cover-tools").innerHTML = `
+    <button class="smbtn" data-act="cover-browse">CHOOSE COVER</button>
+    ${t.has_custom_cover ? `<button class="smbtn" data-act="cover-reset">RESET ART</button>` : ""}`;
+
+  const prim = primaryActionFor(t);
+  const dl = t.download || {};
+  const pct = dl.total > 0 ? Math.min(100, Math.round(100 * dl.downloaded / dl.total)) : 0;
+  const discOk = t.disc.status === "verified";
+  const discLabel = discOk
+    ? `${esc(t.disc.boot)}${t.disc.region ? " (" + esc(t.disc.region) + ")" : ""} ✓`
+    : (t.disc.status === "missing" ? "Not selected" : esc(t.disc.status.replace("_", " ")));
+
+  const buildText = !t.release
+    ? "Not yet recompiled"
+    : dl.busy
+      ? dl.message
+      : t.installed
+        ? `${t.installed_version ? "v" + t.installed_version : "Local build"}${dl.update_available ? " · v" + dl.latest_version + " available" : " · up to date"}`
+        : (dl.latest_version ? `Not installed (v${dl.latest_version} on GitHub)` : "Not installed");
+
+  const activeInput = document.activeElement?.id === "mis-disc-input" ? document.activeElement.value : null;
+  const discVal = activeInput !== null ? activeInput : (t.disc.path || "");
+
+  $("#mis-brief").innerHTML = `
+    <div class="mis">MISSION ${esc(t.mission)} · ${esc(eraOf(t.era).name)} · ${t.plat} ${t.year}</div>
+    <h2>${esc(t.name.toUpperCase())}</h2>
+    <div class="code">${esc(t.code)}</div>
+    <div class="cols">
+      <div class="panel">
+        <h4>BRIEFING &amp; DISC SETUP<span>${esc(t.serial || t.executable || "")}</span></h4>
+        <p>${esc(t.briefing || t.blurb)}</p>
+        <div class="field">
+          <input id="mis-disc-input" value="${esc(discVal)}" placeholder="Path to .iso, .chd, or .cue disc image" spellcheck="false" autocomplete="off">
+          <button class="smbtn" data-act="disc-check">CHECK</button>
+          <button class="smbtn accent" data-act="disc-browse">BROWSE</button>
+        </div>
+        <div class="disc-msg ${discOk ? "ok" : (t.disc.status !== "missing" ? "bad" : "")}">${esc(t.disc.message)}</div>
+      </div>
+      <div class="panel">
+        <h4>SORTIE CHECK<span>${t.release ? esc(t.release.github) : "RESERVED"}</span></h4>
+        <div class="ln"><span>Disc image</span><span class="${discOk ? "ok" : "warn-t"}">${discLabel}</span></div>
+        <div class="ln"><span>Port build</span><span class="${t.installed ? "ok" : (t.release ? "warn-t" : "")}">${esc(buildText)}</span></div>
+        ${dl.busy ? `<div class="progress ${dl.total ? "" : "indet"}" style="margin:6px 0"><i style="width:${pct}%"></i></div>` : ""}
+        <div class="ln"><span>Display</span><span>${esc(summarizeDisplay(t))}</span></div>
+        <div class="ln"><span>Mods</span><span>${esc(summarizeMods(t))}</span></div>
+        <div class="ln"><span>Play time</span><span>${formatTime(t.play_seconds)}</span></div>
+        ${t.release ? `<div class="folder-strip">
+          <button class="smbtn" data-act="open-folder" data-what="data">DATA</button>
+          <button class="smbtn" data-act="open-folder" data-what="saves">SAVES</button>
+          <button class="smbtn" data-act="open-folder" data-what="texture_pack">MODS</button>
+          <button class="smbtn" data-act="open-folder" data-what="log">LOG</button>
+          <button class="smbtn" data-act="locate-exe" title="Point NEST to an existing local binary">LOCATE EXE</button>
+        </div>` : ""}
+      </div>
+    </div>
+    <div class="row2">
+      <button class="cta primary ${prim.cls}" data-primary="${prim.kind}" ${prim.kind === "disabled" ? "disabled" : ""}>
+        ${prim.kind === "play" ? "▶ SORTIE" : prim.label}
+        ${prim.kind !== "disabled" ? `<span class="k">${promptMode() === "keyboard" ? "ENTER" : "A"}</span>` : ""}
+      </button>
+      <button class="cta ghost" data-act="open-game-settings">SETTINGS</button>
+      <button class="cta ghost" data-act="open-game-mods">MODS</button>
+      ${t.release ? `<button class="cta ghost" data-act="${dl.update_available || !t.installed ? "install-cur" : "check-cur"}">${dl.busy ? "CHECKING..." : !t.installed ? "DOWNLOAD" : dl.update_available ? "UPDATE v" + esc(dl.latest_version) : "CHECK UPDATES"}</button>` : `<button class="cta ghost dis" disabled>NO RELEASE</button>`}
+      ${t.release ? `<button class="cta ghost" style="flex:0 0 auto;padding:0 18px" data-act="open-github" title="Open GitHub Releases">GITHUB</button>` : ""}
+    </div>`;
+
+  const sibs = S.titles.map((x, i) => [x, i]).filter(([x]) => x.era === t.era && x.id !== t.id).slice(0, 3);
+  $("#mis-linked").innerHTML = sibs.map(([x, i]) => `
+    <button class="lk" data-jump="${i}">
+      <img src="${coverURL(x)}" alt="">
+      <div><span>MISSION ${esc(x.mission)} · ${esc(x.code)}</span><b>${esc(x.name.toUpperCase())}</b>${statusBadge(x)}</div>
+    </button>`).join("");
+
+  $("#mis-hints").innerHTML = `
+    <button class="hact" data-primary="${prim.kind}">${promptGlyph("a")}${prim.kind === "play" ? "Sortie" : "Action"}</button>
+    <button class="hact" data-act="open-game-settings">${promptGlyph("x")}Settings</button>
+    <button class="hact" data-act="open-game-mods">${promptGlyph("y")}Mods</button>
+    <button class="hact sp" data-go="coll">${promptGlyph("b")}Collection</button>`;
+}
+
+// ---------------------------------------------------------------- 4. MODS SCREEN
+function playableTitles() {
+  return (S?.titles || []).filter(t => t.release);
+}
+
+function renderScopeBar(elId) {
+  const playables = playableTitles();
+  const game = setScope === "unified" ? null : S.titles.find(t => t.id === setScope);
+  const pills = [
+    `<button class="scope-pill ${setScope === "unified" ? "on" : ""}" data-scope="unified"><span class="dot"></span>ALL GAMES (UNIFIED)</button>`,
+    ...playables.map(g => `<button class="scope-pill ${setScope === g.id ? "on" : ""}" data-scope="${g.id}" style="${setScope === g.id ? "" : "border-color:" + accOf(g) + "44"}"><span class="dot" style="background:${accOf(g)}"></span>${esc(g.code)} · ${esc(g.short_name)}</button>`),
+  ].join("");
+
+  let rightHTML = "";
+  if (setScope === "unified") {
+    const syncedCount = playables.filter(g => g.settings?.use_unified).length;
+    rightHTML = `<span style="font:600 14px Rajdhani;letter-spacing:.12em;color:#9eb5d0">SYNCED TO ${syncedCount}/${playables.length} GAMES</span>
+      <button class="smbtn accent" data-act="sync-all">SYNC ALL NOW</button>`;
+  } else if (game && game.settings) {
+    const isUni = game.settings.use_unified;
+    rightHTML = `<span style="font:600 14px Rajdhani;letter-spacing:.12em;color:${isUni ? "#5cff9d" : "#ffd23a"}">${isUni ? "FOLLOWING UNIFIED PROFILE" : "CUSTOM PER-GAME OVERRIDE"}</span>
+      <button class="smbtn ${isUni ? "" : "accent"}" data-act="toggle-game-mode" data-mode="${isUni ? "custom" : "unified"}">${isUni ? "SWITCH TO CUSTOM" : "RE-SYNC TO UNIFIED"}</button>`;
+  }
+
+  $(elId).innerHTML = `<span class="lbl">SCOPE</span>${pills}<div class="scope-right">${rightHTML}</div>`;
+}
+
+function activeSettingsValues() {
+  if (setScope === "unified") return S.unified_settings || {};
+  const g = S.titles.find(t => t.id === setScope);
+  return g?.settings?.values || {};
+}
+
+function settingLocked() {
+  if (setScope === "unified") return false;
+  const g = S.titles.find(t => t.id === setScope);
+  return Boolean(g?.settings?.locked);
+}
+
+function findSettingRow(key) {
+  for (const tab of S.catalog.tabs) {
+    for (const r of tab.rows) if (r.key === key) return r;
+  }
+  return null;
+}
+
+function renderMods() {
+  const activeTitle = setScope === "unified" ? S.titles[selIdx] : (S.titles.find(t => t.id === setScope) || S.titles[selIdx]);
+  $("#s-mods").style.setProperty("--acc", accOf(activeTitle));
+  renderScopeBar("#mods-scope");
+
+  const vals = activeSettingsValues();
+  const isOn = (k, def = "on") => String(vals[k] ?? def).toLowerCase() === "on";
+  const hdOn = isOn("hd_textures", "on");
+  const hdScale = vals.hd_texture_scale || "4x";
+  const hfOn = isOn("hd_fonts", "on");
+  const tpOn = isOn("texture_pack", "on");
+  const locked = settingLocked();
+  const game = setScope === "unified" ? null : S.titles.find(t => t.id === setScope);
+
+  $("#mods-body").innerHTML = `
+    <div class="panel" style="overflow-y:auto">
+      <h4>BUILT-IN ENHANCEMENTS<span>${setScope === "unified" ? "APPLIES TO ALL GAMES" : esc(game.name)}</span></h4>
+      <button class="mod-row" data-mod="hd_textures" ${locked ? "disabled" : ""}>
+        <span class="sw ${hdOn ? "on" : ""}"><i></i></span>
+        <span><span class="mn">HD Texture Pack (Built-in)</span><span class="md">Neural/edge-aware GPU upscaling with mipmaps and 16× anisotropic filtering. Press Tab in-game to compare.</span></span>
+        <span class="mr">${hdOn ? "ON" : "OFF"}</span>
+      </button>
+      <button class="mod-row" data-mod="hd_texture_scale" ${locked || !hdOn ? "disabled" : ""}>
+        <span class="sw ${hdScale === "4x" ? "on" : ""}"><i></i></span>
+        <span><span class="mn">HD Texture Upscale Factor</span><span class="md">4× gives sharpest armor and HUD detail; 2× uses less VRAM.</span></span>
+        <span class="mr">${esc(hdScale.toUpperCase())}</span>
+      </button>
+      <button class="mod-row" data-mod="hd_fonts" ${locked ? "disabled" : ""}>
+        <span class="sw ${hfOn ? "on" : ""}"><i></i></span>
+        <span><span class="mn">HD UI Fonts</span><span class="md">Replaces low-resolution PS2 menu, dialogue, and HUD fonts with custom HD typography.</span></span>
+        <span class="mr">${hfOn ? "ON" : "OFF"}</span>
+      </button>
+      <h4 style="margin-top:20px">CUSTOM TEXTURE PACK<span>PCSX2 PNG / DDS</span></h4>
+      <button class="mod-row" data-mod="texture_pack" ${locked ? "disabled" : ""}>
+        <span class="sw ${tpOn ? "on" : ""}"><i></i></span>
+        <span><span class="mn">Use Custom Texture Pack</span><span class="md">Loads replacement PNG/DDS files on top of built-in HD textures.</span></span>
+        <span class="mr">${tpOn ? "ON" : "OFF"}</span>
+      </button>
+      ${game ? `
+        <div class="field" style="margin-top:14px">
+          <input id="mods-dir-input" value="${esc(vals.texture_pack_dir || "")}" placeholder='Empty uses "${esc(game.texture_pack?.dir || "")}"' spellcheck="false" autocomplete="off">
+          <button class="smbtn accent" data-act="save-tex-dir">SAVE</button>
+        </div>
+        <div class="folder-strip" style="margin-top:14px">
+          <button class="smbtn" data-act="open-scoped-folder" data-what="texture_pack">OPEN MODS FOLDER</button>
+          <button class="smbtn" data-act="open-scoped-folder" data-what="saves">OPEN SAVES FOLDER</button>
+          <button class="smbtn" data-act="clear-cache">CLEAR SHADER CACHE</button>
+        </div>
+      ` : `<p style="margin-top:14px;color:#8fa3bd">Select a specific game in the scope bar above to edit its custom texture pack folder, open its mods/saves directory, or clear its shader cache.</p>`}
+    </div>
+    <div class="set-side">
+      <div class="panel">
+        <h4>MOD OVERVIEW</h4>
+        ${playableTitles().map(g => `
+          <div class="ln">
+            <span>${esc(g.code)} · ${esc(g.short_name)}</span>
+            <span class="ok">${esc(summarizeMods(g))}</span>
+          </div>`).join("")}
+      </div>
+      <div class="panel">
+        <h4>TEXTURE PACK STATUS</h4>
+        ${playableTitles().map(g => `
+          <div class="ln">
+            <span>${esc(g.code)} custom files</span>
+            <span>${g.texture_pack?.files || 0} files</span>
+          </div>`).join("")}
+      </div>
+    </div>`;
+
+  $("#mods-hints").innerHTML = `
+    <button class="hact" data-go="settings">${promptGlyph("x")}Settings</button>
+    <button class="hact sp" data-go="coll">${promptGlyph("b")}Collection</button>`;
+}
+
+// ---------------------------------------------------------------- 5. UNIFIED SETTINGS SCREEN
+function visibleSettingsRows() {
+  const tab = S.catalog.tabs[setTab];
+  if (!tab) return [];
+  const game = setScope === "unified" ? null : S.titles.find(t => t.id === setScope);
+  return tab.rows.filter(r => {
+    if (r.screen) return false;
+    if (setScope === "unified" && r.per_game_only) return false;
+    if (r.games && (!game || !r.games.includes(game.id))) return false;
+    return true;
+  });
+}
+
+function rowDisplayValue(r, vals) {
+  const raw = r.key in vals ? vals[r.key] : r.default;
+  if (r.kind === "choice") {
+    const i = r.values.indexOf(raw);
+    return i >= 0 ? r.labels[i] : raw;
+  }
+  if (r.kind === "slider") return `${raw}${r.unit || ""}`;
+  return raw || "(Auto)";
+}
+
+function renderSettings() {
+  const activeTitle = setScope === "unified" ? S.titles[selIdx] : (S.titles.find(t => t.id === setScope) || S.titles[selIdx]);
+  $("#s-settings").style.setProperty("--acc", accOf(activeTitle));
+  renderScopeBar("#set-scope");
+
+  const tabs = S.catalog.tabs;
+  setTab = Math.max(0, Math.min(setTab, tabs.length - 1));
+  $("#set-tabs").innerHTML = tabs.map((t, i) => `<button class="stab ${i === setTab ? "on" : ""}" data-stab="${i}">${esc(t.title)}</button>`).join("");
+
+  const rows = visibleSettingsRows();
+  setRowIdx = Math.max(0, Math.min(setRowIdx, Math.max(0, rows.length - 1)));
+  const vals = activeSettingsValues();
+  const locked = settingLocked();
+
+  $("#set-rows").innerHTML = rows.map((r, i) => {
+    const isMod = r.key in vals && vals[r.key] !== r.default;
+    const raw = r.key in vals ? vals[r.key] : r.default;
+    let right = "";
+    if (r.kind === "choice") {
+      right = `<span class="arr" data-step="${r.key}" data-d="-1">◀</span><span>${esc(rowDisplayValue(r, vals))}</span><span class="arr" data-step="${r.key}" data-d="1">▶</span>`;
+    } else if (r.kind === "slider") {
+      const pct = Math.max(0, Math.min(100, ((Number(raw) - r.min) / (r.max - r.min)) * 100));
+      right = `<span class="arr" data-step="${r.key}" data-d="-1">◀</span><span class="sbar"><i style="width:${pct}%"></i></span><span style="min-width:78px;text-align:right">${esc(rowDisplayValue(r, vals))}</span><span class="arr" data-step="${r.key}" data-d="1">▶</span>`;
+    } else if (r.kind === "key") {
+      right = bindingKey === r.key
+        ? `<span class="press">PRESS A KEY (ESC CANCEL)</span>`
+        : `<span style="margin-left:auto">${esc(raw)}</span>`;
+    } else if (r.kind === "path") {
+      right = `<span style="margin-left:auto;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(raw || "Auto (NEST Phobos memcard)")}</span>`;
+    }
+    return `<div class="srow ${i === setRowIdx ? "sel" : ""} ${locked ? "lock" : ""}" data-srow="${i}" data-key="${r.key}">
+      <span>${esc(r.label)}</span>${isMod ? `<span class="mod" title="Modified from default"></span>` : ""}
+      <div class="val">${right}</div>
+    </div>`;
+  }).join("");
+
+  const selRowEl = $("#set-rows .srow.sel");
+  if (selRowEl) selRowEl.scrollIntoView({block: "nearest"});
+
+  const curRow = rows[setRowIdx];
+  $("#set-foot").innerHTML = `
+    <span style="font:600 14px Rajdhani;color:#8fa3bd;letter-spacing:.08em">
+      ${setScope === "unified" ? "Changes automatically sync to all games using Unified Settings." : (locked ? "Game is running — settings are locked." : "Editing per-game pc_settings.ini directly.")}
+    </span>
+    <div style="display:flex;gap:10px">
+      ${curRow && curRow.key in vals ? `<button class="smbtn" data-act="reset-row">RESET ITEM</button>` : ""}
+      <button class="smbtn" data-act="reset-tab" ${locked ? "disabled" : ""}>RESET TAB</button>
+    </div>`;
+
+  // Right inspector + Disc Folder quick card
+  const pathEditHTML = curRow && curRow.kind === "path" ? `
+    <div class="field" style="margin-top:12px">
+      <input id="set-path-input" value="${esc(vals[curRow.key] || "")}" placeholder="Leave empty for automatic detection" spellcheck="false">
+      <button class="smbtn accent" data-act="save-path-row" data-key="${curRow.key}">SAVE</button>
+    </div>` : "";
+
+  $("#set-side").innerHTML = `
+    <div class="panel">
+      <h4>SETTING INSPECTOR<span>${esc(tabs[setTab].title)}</span></h4>
+      <div class="help-title">${curRow ? esc(curRow.label.toUpperCase()) : ""}</div>
+      <div class="help-body">${curRow ? esc(curRow.help) : ""}</div>
+      ${pathEditHTML}
+      <div class="summary-grid">
+        <div class="sum-box"><span>RESOLUTION</span><b>${esc(rowDisplayValue(findSettingRow("resolution"), vals))}</b></div>
+        <div class="sum-box"><span>FRAME RATE</span><b>${esc(rowDisplayValue(findSettingRow("frame_rate"), vals))}</b></div>
+        <div class="sum-box"><span>ASPECT / HDR</span><b>${esc((vals.aspect || "4:3") + ((vals.hdr || "off") === "on" ? " · HDR" : " · SDR"))}</b></div>
+        <div class="sum-box"><span>CONTROLS</span><b>${esc(rowDisplayValue(findSettingRow("controller_layout"), vals))}</b></div>
+      </div>
+    </div>
+    <div class="panel">
+      <h4>SHARED DISC FOLDER<span>${S.summary.discs_verified}/${S.summary.total_titles} VERIFIED</span></h4>
+      <p style="font-size:15px">Point NEST at your folder of Armored Core disc dumps to verify and assign them automatically.</p>
+      <div class="field">
+        <input id="set-discfolder" value="${esc(S.disc_folder || "")}" placeholder="e.g. ~/Documents/Games" spellcheck="false">
+        <button class="smbtn" data-act="discfolder-browse">BROWSE</button>
+        <button class="smbtn accent" data-act="discfolder-scan">SCAN</button>
+      </div>
+      ${S.scan?.message ? `<div class="disc-msg ok">${esc(S.scan.message)}</div>` : ""}
+    </div>`;
+
+  $("#set-hints").innerHTML = `
+    <span>${promptGlyph("lb")}${promptGlyph("rb")}Switch Tab</span>
+    <button class="hact" data-act="reset-row">${promptGlyph("del")}Default</button>
+    <button class="hact sp" data-go="coll">${promptGlyph("b")}Collection</button>`;
+}
+
+// ---------------------------------------------------------------- DISC MODAL
+function renderDiscModal() {
+  const modal = $("#modal-discs");
+  modal.classList.toggle("on", discModalOpen);
+  if (!discModalOpen || !S) return;
+  $("#modal-discs-box").innerHTML = `
+    <div class="modal-head">
+      <h3>DISC LIBRARY · ${S.summary.discs_verified} / ${S.summary.total_titles} VERIFIED</h3>
+      <button class="smbtn" data-act="close-discs">CLOSE (ESC)</button>
+    </div>
+    <p style="color:#a9bad0;font-size:16px">Choose a folder containing your legally dumped PS1, PS2, and PSP Armored Core images (.iso, .chd, .cue/.bin). NEST inspects each disc's SYSTEM.CNF or PARAM.SFO and verifies SHA-256 hashes for active ports.</p>
+    <div class="field">
+      <input id="modal-discfolder" value="${esc(S.disc_folder || "")}" placeholder="Path to your disc images folder" spellcheck="false">
+      <button class="smbtn" data-act="modal-folder-browse">BROWSE</button>
+      <button class="smbtn accent" data-act="modal-folder-scan">SCAN FOLDER</button>
+    </div>
+    ${S.scan?.message ? `<div class="disc-msg ok">${esc(S.scan.message)}</div>` : ""}
+    <div class="disc-grid">
+      ${S.titles.map((t, i) => `
+        <div class="dg-row">
+          <span class="chip ${t.plat}">${t.plat}</span>
+          <span class="dn">${esc(t.name)}</span>
+          <span class="ds ${t.disc.status === "verified" ? "ok" : ""}" style="color:${t.disc.status === "verified" ? "#5cff9d" : "#7f93b0"}">${t.disc.status === "verified" ? esc(t.disc.boot) + " ✓" : "MISSING"}</span>
+          <button class="smbtn" style="height:28px;padding:0 10px;font-size:11px" data-pick-disc="${i}">PICK</button>
+        </div>`).join("")}
+    </div>`;
+}
+
+// ---------------------------------------------------------------- master render
+function render() {
+  if (!S) return;
+  renderTitle();
+  renderTopbars();
+  ["title", "coll", "mis", "mods", "settings"].forEach(id => {
+    $("#s-" + id).classList.toggle("on", screen === id);
+  });
+  if (screen === "coll") renderColl();
+  else if (screen === "mis") renderMis();
+  else if (screen === "mods") renderMods();
+  else if (screen === "settings") renderSettings();
+  renderDiscModal();
+  BGM.sync();
+}
+
+function goScreen(next) {
+  if (!["title", "coll", "mis", "mods", "settings"].includes(next)) next = "coll";
+  if (next !== screen) SFX.play(next === "coll" && screen !== "title" ? "back" : "confirm");
+  screen = next;
+  bindingKey = null;
+  history.replaceState(null, "", "#" + next);
+  render();
+}
+
+function jumpEra(dir) {
+  const T = S.titles, curEra = T[selIdx].era;
+  const eraIdx = S.eras.findIndex(e => e.key === curEra);
+  const nextEra = S.eras[(eraIdx + dir + S.eras.length) % S.eras.length];
+  const firstIdx = T.findIndex(t => t.era === nextEra.key);
+  if (firstIdx >= 0 && firstIdx !== selIdx) {
+    selIdx = firstIdx;
+    SFX.play("tab");
+    render();
+  }
+}
+
+async function runPrimary(kind) {
+  const t = S.titles[selIdx];
+  if (!t || kind === "disabled") { SFX.play("denied"); return; }
+  if (kind === "running") { toast(`${t.name} is already running.`); return; }
+  if (kind === "install") {
+    SFX.play("confirm");
+    toast(`Starting download for ${t.release.app_name}...`);
+    await post("game/install", {game: t.id});
+    return;
+  }
+  if (kind === "cancel") {
+    SFX.play("back");
+    await post("game/install/cancel", {game: t.id});
+    toast("Cancelling download...");
+    return;
+  }
+  if (kind === "disc") {
+    SFX.play("confirm");
+    goScreen("mis");
+    const j = await post("game/disc/browse", {game: t.id});
+    if (j && j.path) {
+      toast("Verifying disc image...", false, 15000);
+      const r = await post("game/disc", {game: t.id, path: j.path});
+      if (r?.disc) toast(r.disc.message, r.disc.status !== "verified");
+    }
+    return;
+  }
+  if (kind === "play") {
+    SFX.play("sortie");
+    BGM.fadeOutNow();
+    const r = await post("game/play", {game: t.id});
+    if (r?.ok) toast(`Launching ${t.name} directly...`);
+  }
+}
+
+async function setSettingValue(key, value) {
+  if (settingLocked()) { SFX.play("denied"); toast("Close the running game before changing settings.", true); return; }
+  if (setScope === "unified") {
+    const r = await post("settings/unified", {key, value});
+    if (r?.sync && r.sync.synced.length) {
+      toast(`Synced setting to ${r.sync.synced.length} game(s).`, false, 2000);
+    }
+  } else {
+    await post("game/settings", {game: setScope, key, value});
+  }
+}
+
+function stepSetting(key, dir) {
+  const r = findSettingRow(key);
+  if (!r) return;
+  const vals = activeSettingsValues();
+  const cur = r.key in vals ? vals[r.key] : r.default;
+  if (r.kind === "choice") {
+    let options = r.values;
+    if (key === "controller_layout" && setScope !== "unified") {
+      const g = S.titles.find(t => t.id === setScope);
+      if (g?.supported_controller_layouts) options = options.filter(v => g.supported_controller_layouts.includes(v));
+    }
+    let idx = options.indexOf(cur);
+    if (idx < 0) idx = 0;
+    const next = options[(idx + dir + options.length) % options.length];
+    SFX.play("step");
+    setSettingValue(key, next);
+  } else if (r.kind === "slider") {
+    const num = Number.isFinite(+cur) ? +cur : +r.default;
+    const next = Math.max(r.min, Math.min(r.max, r.min + Math.round((num + dir * r.step - r.min) / r.step) * r.step));
+    if (next !== num) { SFX.play("step"); setSettingValue(key, String(next)); }
+  }
+}
+
+// ---------------------------------------------------------------- hover & click handlers
+let lastPtr = {x: -1, y: -1};
+$("#coll-list").addEventListener("pointermove", e => {
+  if (!S || bootActive || screen !== "coll" || discModalOpen) return;
+  if (e.clientX === lastPtr.x && e.clientY === lastPtr.y) return;
+  lastPtr = {x: e.clientX, y: e.clientY};
+  const row = e.target.closest(".row");
+  if (!row) return;
+  const i = +row.dataset.idx;
+  if (Number.isInteger(i) && i >= 0 && i < S.titles.length && i !== selIdx) {
+    lastInputKind = "keyboard";
+    selIdx = i;
+    SFX.play("move");
+    render();
+  }
+});
+
+document.addEventListener("click", async e => {
+  if (bootActive) { Boot.finish(true); return; }
+  if (!S) return;
+  lastInputKind = "keyboard";
+
+  if (screen === "title" && !e.target.closest("#modal-discs")) {
+    goScreen("coll");
+    return;
+  }
+
+  const go = e.target.closest("[data-go]");
+  if (go) { goScreen(go.dataset.go); return; }
+
+  const row = e.target.closest("#coll-list .row");
+  if (row) {
+    const i = +row.dataset.idx;
+    if (i !== selIdx) { selIdx = i; SFX.play("move"); render(); }
+    return;
+  }
+
+  const jump = e.target.closest("[data-jump]");
+  if (jump) { selIdx = +jump.dataset.jump; SFX.play("confirm"); render(); return; }
+
+  const prim = e.target.closest("[data-primary]");
+  if (prim) { await runPrimary(prim.dataset.primary); return; }
+
+  const sc = e.target.closest("[data-scope]");
+  if (sc) { setScope = sc.dataset.scope; setRowIdx = 0; bindingKey = null; SFX.play("tab"); render(); return; }
+
+  const st = e.target.closest("[data-stab]");
+  if (st) { setTab = +st.dataset.stab; setRowIdx = 0; bindingKey = null; SFX.play("tab"); render(); return; }
+
+  const stepEl = e.target.closest("[data-step]");
+  if (stepEl) { e.stopPropagation(); stepSetting(stepEl.dataset.step, +stepEl.dataset.d); return; }
+
+  const srow = e.target.closest("[data-srow]");
+  if (srow) {
+    setRowIdx = +srow.dataset.srow;
+    const r = findSettingRow(srow.dataset.key);
+    if (r?.kind === "key" && !settingLocked()) { bindingKey = r.key; SFX.play("confirm"); }
+    else if (r?.kind === "choice" && !settingLocked()) { stepSetting(r.key, 1); return; }
+    else SFX.play("move");
+    render();
+    return;
+  }
+
+  const modBtn = e.target.closest("[data-mod]");
+  if (modBtn) {
+    const k = modBtn.dataset.mod;
+    const vals = activeSettingsValues();
+    if (k === "hd_texture_scale") {
+      SFX.play("step");
+      await setSettingValue(k, (vals[k] || "4x") === "4x" ? "2x" : "4x");
+    } else {
+      const curOn = String(vals[k] ?? "on").toLowerCase() === "on";
+      SFX.play("step");
+      await setSettingValue(k, curOn ? "off" : "on");
+    }
+    return;
+  }
+
+  const pickDisc = e.target.closest("[data-pick-disc]");
+  if (pickDisc) {
+    const t = S.titles[+pickDisc.dataset.pickDisc];
+    const j = await post("game/disc/browse", {game: t.id});
+    if (j?.path) {
+      const r = await post("game/disc", {game: t.id, path: j.path});
+      if (r?.disc) toast(r.disc.message, r.disc.status !== "verified");
+    }
+    return;
+  }
+
+  const actEl = e.target.closest("[data-act]");
+  if (!actEl) return;
+  const act = actEl.dataset.act;
+  const cur = S.titles[selIdx];
+
+  if (act === "open-discs") { discModalOpen = true; SFX.play("confirm"); renderDiscModal(); }
+  else if (act === "close-discs") { discModalOpen = false; SFX.play("back"); renderDiscModal(); }
+  else if (act === "toggle-bgm") {
+    const isMuted = BGM.toggleMute();
+    SFX.play("step");
+    renderTopbars();
+    toast(isMuted ? "Preview music muted." : "Preview music enabled.", false, 2000);
+  }
+  else if (act === "era-prev") jumpEra(-1);
+  else if (act === "era-next") jumpEra(1);
+  else if (act === "fav") {
+    const r = await post("game/favorite", {game: cur.id});
+    if (r) { SFX.play("step"); toast(r.favorite ? `Favorited ${cur.name}.` : `Removed ${cur.name} from favorites.`); }
+  }
+  else if (act === "open-game-settings") {
+    setScope = cur.release ? cur.id : "unified";
+    goScreen("settings");
+  }
+  else if (act === "open-game-mods") {
+    setScope = cur.release ? cur.id : "unified";
+    goScreen("mods");
+  }
+  else if (act === "install-cur") {
+    SFX.play("confirm");
+    toast(`Downloading ${cur.release.app_name}...`);
+    await post("game/install", {game: cur.id});
+  }
+  else if (act === "check-cur") {
+    SFX.play("confirm");
+    toast(`Checking GitHub for ${cur.release.app_name} updates...`);
+    await post("releases/check", {game: cur.id});
+  }
+  else if (act === "open-github") {
+    SFX.play("confirm");
+    const r = await post("game/release/open", {game: cur.id});
+    if (r) toast("Opened GitHub releases in browser.");
+  }
+  else if (act === "disc-check") {
+    const p = ($("#mis-disc-input")?.value || "").trim();
+    if (!p) { SFX.play("denied"); toast("Enter a disc path or click BROWSE.", true); return; }
+    SFX.play("confirm");
+    toast("Verifying disc image...", false, 15000);
+    const r = await post("game/disc", {game: cur.id, path: p});
+    if (r?.disc) toast(r.disc.message, r.disc.status !== "verified");
+  }
+  else if (act === "disc-browse") {
+    SFX.play("confirm");
+    const j = await post("game/disc/browse", {game: cur.id});
+    if (j?.path) {
+      toast("Verifying disc image...", false, 15000);
+      const r = await post("game/disc", {game: cur.id, path: j.path});
+      if (r?.disc) toast(r.disc.message, r.disc.status !== "verified");
+    }
+  }
+  else if (act === "cover-browse") {
+    SFX.play("confirm");
+    const j = await post("game/cover/browse", {game: cur.id});
+    if (j?.path) {
+      const r = await post("game/cover", {game: cur.id, path: j.path});
+      if (r?.ok) { lastHeroKey = ""; toast(`Updated box art for ${cur.name}.`); }
+    }
+  }
+  else if (act === "cover-reset") {
+    SFX.play("back");
+    const r = await post("game/cover/reset", {game: cur.id});
+    if (r?.ok) { lastHeroKey = ""; toast("Restored placeholder cover art."); }
+  }
+  else if (act === "locate-exe") {
+    SFX.play("confirm");
+    const j = await post("game/exe/browse", {game: cur.id});
+    if (j?.path) {
+      const r = await post("game/exe", {game: cur.id, path: j.path});
+      if (r?.ok) toast(`Linked local executable for ${cur.name}.`);
+    }
+  }
+  else if (act === "open-folder") {
+    SFX.play("confirm");
+    await post("game/open", {game: cur.id, what: actEl.dataset.what});
+  }
+  else if (act === "open-scoped-folder" && setScope !== "unified") {
+    SFX.play("confirm");
+    await post("game/open", {game: setScope, what: actEl.dataset.what});
+  }
+  else if (act === "clear-cache" && setScope !== "unified") {
+    SFX.play("confirm");
+    const r = await post("game/clear-cache", {game: setScope});
+    if (r?.ok) toast("Cleared Vulkan shader cache.");
+  }
+  else if (act === "save-tex-dir" && setScope !== "unified") {
+    const val = ($("#mods-dir-input")?.value || "").trim();
+    SFX.play("confirm");
+    await post("game/settings", {game: setScope, key: "texture_pack_dir", value: val || null});
+    toast("Saved custom texture pack folder.");
+  }
+  else if (act === "sync-all") {
+    SFX.play("confirm");
+    const r = await post("settings/unified/sync");
+    if (r) toast(`Synced unified settings to ${r.synced.length} game(s).`);
+  }
+  else if (act === "toggle-game-mode" && setScope !== "unified") {
+    SFX.play("confirm");
+    const r = await post("game/settings/mode", {game: setScope, mode: actEl.dataset.mode});
+    if (r) toast(actEl.dataset.mode === "unified" ? "Synced game back to Unified Settings." : "Switched game to Custom per-game settings.");
+  }
+  else if (act === "reset-row") {
+    const rows = visibleSettingsRows();
+    const r = rows[setRowIdx];
+    if (r) { SFX.play("confirm"); await setSettingValue(r.key, null); toast(`Reset ${r.label} to default.`); }
+  }
+  else if (act === "reset-tab") {
+    const tab = S.catalog.tabs[setTab];
+    SFX.play("confirm");
+    if (setScope === "unified") await post("settings/unified/defaults", {tab: tab.id});
+    else await post("game/settings/defaults", {game: setScope, tab: tab.id});
+    toast(`${tab.title} settings reset to defaults.`);
+  }
+  else if (act === "save-path-row") {
+    const v = ($("#set-path-input")?.value || "").trim();
+    SFX.play("confirm");
+    await setSettingValue(actEl.dataset.key, v || null);
+    toast("Saved folder path.");
+  }
+  else if (act === "discfolder-browse" || act === "modal-folder-browse") {
+    SFX.play("confirm");
+    const j = await post("disc-folder/browse");
+    if (j?.path) {
+      toast("Scanning disc folder...", false, 15000);
+      const r = await post("disc-folder", {path: j.path});
+      if (r?.scan) toast(r.scan.message);
+    }
+  }
+  else if (act === "discfolder-scan" || act === "modal-folder-scan") {
+    const inp = $(act === "modal-folder-scan" ? "#modal-discfolder" : "#set-discfolder");
+    const p = (inp?.value || "").trim();
+    if (!p) { SFX.play("denied"); toast("Choose a Disc Folder first.", true); return; }
+    SFX.play("confirm");
+    toast("Scanning disc folder...", false, 15000);
+    const r = await post("disc-folder", {path: p});
+    if (r?.scan) toast(r.scan.message);
+  }
+});
+
+// ---------------------------------------------------------------- keyboard & gamepad
+function handleNav(action) {
+  if (!S) return;
+  if (discModalOpen) {
+    if (action === "back") { discModalOpen = false; SFX.play("back"); renderDiscModal(); }
+    return;
+  }
+  if (screen === "title") {
+    if (action === "select" || action === "back") goScreen("coll");
+    return;
+  }
+  if (screen === "coll") {
+    if (action === "down" || action === "right") { selIdx = (selIdx + 1) % S.titles.length; SFX.play("move"); render(); }
+    else if (action === "up" || action === "left") { selIdx = (selIdx - 1 + S.titles.length) % S.titles.length; SFX.play("move"); render(); }
+    else if (action === "lb") jumpEra(-1);
+    else if (action === "rb") jumpEra(1);
+    else if (action === "select") runPrimary(primaryActionFor(S.titles[selIdx]).kind);
+    else if (action === "briefing") goScreen("mis");
+    else if (action === "fav") post("game/favorite", {game: S.titles[selIdx].id}).then(r => { if (r) SFX.play("step"); });
+    else if (action === "back") goScreen("title");
+    return;
+  }
+  if (screen === "mis") {
+    if (action === "back") goScreen("coll");
+    else if (action === "select") runPrimary(primaryActionFor(S.titles[selIdx]).kind);
+    else if (action === "briefing") { setScope = S.titles[selIdx].release ? S.titles[selIdx].id : "unified"; goScreen("settings"); }
+    else if (action === "fav") { setScope = S.titles[selIdx].release ? S.titles[selIdx].id : "unified"; goScreen("mods"); }
+    return;
+  }
+  if (screen === "settings") {
+    const rows = visibleSettingsRows();
+    if (action === "back") goScreen("coll");
+    else if (action === "up" && rows.length) { setRowIdx = (setRowIdx - 1 + rows.length) % rows.length; SFX.play("move"); render(); }
+    else if (action === "down" && rows.length) { setRowIdx = (setRowIdx + 1) % rows.length; SFX.play("move"); render(); }
+    else if (action === "left" && rows[setRowIdx]) stepSetting(rows[setRowIdx].key, -1);
+    else if (action === "right" && rows[setRowIdx]) stepSetting(rows[setRowIdx].key, 1);
+    else if (action === "select" && rows[setRowIdx]) {
+      const r = rows[setRowIdx];
+      if (r.kind === "key" && !settingLocked()) { bindingKey = r.key; SFX.play("confirm"); render(); }
+      else stepSetting(r.key, 1);
+    }
+    else if (action === "lb") { setTab = (setTab - 1 + S.catalog.tabs.length) % S.catalog.tabs.length; setRowIdx = 0; SFX.play("tab"); render(); }
+    else if (action === "rb") { setTab = (setTab + 1) % S.catalog.tabs.length; setRowIdx = 0; SFX.play("tab"); render(); }
+    else if (action === "fav" && rows[setRowIdx]) { setSettingValue(rows[setRowIdx].key, null); SFX.play("confirm"); }
+    return;
+  }
+  if (screen === "mods") {
+    if (action === "back") goScreen("coll");
+    else if (action === "briefing") goScreen("settings");
+  }
+}
+
+addEventListener("keydown", e => {
+  if (bootActive) { e.preventDefault(); Boot.finish(true); return; }
+  if (!S) return;
+  if (bindingKey) {
+    e.preventDefault();
+    if (e.code === "Escape") { bindingKey = null; SFX.play("back"); render(); return; }
+    const name = S.catalog.key_names?.[e.code];
+    if (!name) { SFX.play("denied"); toast(`Unsupported key: ${e.code}`, true); return; }
+    const k = bindingKey; bindingKey = null;
+    SFX.play("confirm");
+    setSettingValue(k, name);
+    return;
+  }
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.target.tagName === "INPUT") {
+    if (e.key === "Escape") { e.target.blur(); }
+    else if (e.key === "Enter") {
+      if (e.target.id === "mis-disc-input") $("[data-act='disc-check']")?.click();
+      else if (e.target.id === "set-discfolder") $("[data-act='discfolder-scan']")?.click();
+      else if (e.target.id === "modal-discfolder") $("[data-act='modal-folder-scan']")?.click();
+      else if (e.target.id === "mods-dir-input") $("[data-act='save-tex-dir']")?.click();
+    }
+    return;
+  }
+  const map = {
+    ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
+    Enter: "select", " ": "select", Escape: "back", Backspace: "back",
+    x: "briefing", X: "briefing", y: "fav", Y: "fav", Delete: "fav",
+    "[": "lb", PageUp: "lb", q: "lb", Q: "lb",
+    "]": "rb", PageDown: "rb", e: "rb", E: "rb",
+  };
+  const act = map[e.key];
+  if (!act) return;
+  lastInputKind = "keyboard";
+  e.preventDefault();
+  handleNav(act);
+});
+
+// Gamepad polling
+const PAD = {up: [12], down: [13], left: [14], right: [15], select: [0], back: [1], briefing: [2], fav: [3], lb: [4], rb: [5]};
+const held = {};
+function detectPadStyle(id) {
+  const s = String(id || "").toLowerCase();
+  if (/nintendo|switch|joy-?con|pro controller/.test(s)) return "switch";
+  if (/playstation|dualshock|dualsense|sony|054c/.test(s)) return "playstation";
+  return "xbox";
+}
+function padLoop(now) {
+  for (const gp of navigator.getGamepads ? navigator.getGamepads() : []) {
+    if (!gp) continue;
+    const ax = gp.axes || [];
+    const stick = {up: ax[1] < -0.5, down: ax[1] > 0.5, left: ax[0] < -0.5, right: ax[0] > 0.5};
+    for (const [act, btns] of Object.entries(PAD)) {
+      const on = btns.some(b => gp.buttons[b]?.pressed) || !!stick[act];
+      const key = gp.index + ":" + act;
+      if (on && !held[key]) {
+        lastInputKind = "gamepad";
+        lastPadStyle = detectPadStyle(gp.id);
+        held[key] = now + 380;
+        SFX.unlock();
+        if (bootActive) { Boot.finish(true); continue; }
+        handleNav(act);
+      } else if (on && ["up", "down", "left", "right"].includes(act) && now >= held[key]) {
+        held[key] = now + 115;
+        handleNav(act);
+      } else if (!on) {
+        delete held[key];
+      }
+    }
+  }
+  requestAnimationFrame(padLoop);
+}
+requestAnimationFrame(padLoop);
+
+// Responsive scaling (16:9, 16:10, 21:9, 32:9 ultrawide native stage)
+function fit() {
+  const vw = Math.max(320, innerWidth);
+  const vh = Math.max(240, innerHeight);
+  const ar = vw / vh;
+  let stageW, stageH, k;
+  if (ar >= 16 / 9) {
+    stageH = 900;
+    k = vh / stageH;
+    stageW = Math.min(3600, Math.max(1600, Math.round(vw / k)));
+  } else {
+    stageW = 1600;
+    k = vw / stageW;
+    stageH = Math.min(1300, Math.max(900, Math.round(vh / k)));
+  }
+  const extraW = Math.max(0, stageW - 1600);
+  const extraH = Math.max(0, stageH - 900);
+  const padX = stageW <= 2200
+    ? Math.round(48 + Math.min(20, extraW * 0.03))
+    : Math.round(68 + (stageW - 2200) * 0.36);
+  const listW = Math.round(560 + Math.min(60, extraW * 0.08));
+  const infoW = Math.round(362 + Math.min(78, extraW * 0.11));
+  const heroLeft = padX + listW + 46;
+  const heroRight = padX + Math.max(222, infoW - 140);
+  const infoTop = Math.round(186 + extraH * 0.32);
+
+  const st = $("#stage");
+  st.style.width = stageW + "px";
+  st.style.height = stageH + "px";
+  st.style.transform = `scale(${k})`;
+  st.style.setProperty("--pad-x", padX + "px");
+  st.style.setProperty("--list-w", listW + "px");
+  st.style.setProperty("--info-w", infoW + "px");
+  st.style.setProperty("--hero-left", heroLeft + "px");
+  st.style.setProperty("--hero-right", heroRight + "px");
+  st.style.setProperty("--info-top", infoTop + "px");
+  st.style.setProperty("--extra-h", extraH + "px");
+}
+addEventListener("resize", fit);
+fit();
+
+// ---------------------------------------------------------------- Startup Initialization Sequence (AC6 Main System style)
+const Boot = (() => {
+  const el = $("#boot");
+  const timers = [];
+  let raf = 0;
+  let finished = false;
+  let startAt = 0;
+
+  function at(ms, fn) {
+    timers.push(setTimeout(() => { if (!finished) fn(); }, ms));
+  }
+
+  function buildTelemetry() {
+    const leftLines = [
+      "0x0040A100  INIT  NEST.KERNEL v1.0",
+      "0x0040A140  LOAD  RECOMP.TABLE [PHOBOS]",
+      "0x0040A188  LOAD  RECOMP.TABLE [DEIMOS]",
+      "0x0040A1C4  SCAN  ISO9660.VD_PRIMARY",
+      "0x0040A210  SYNC  PC_SETTINGS.INI :: OK",
+      "0x0040A268  BIND  X-AFFOGATO-TOKEN",
+      "0x0040A2B0  MOUNT /CATALOG/UNDERCITY [3]",
+      "0x0040A2F4  MOUNT /CATALOG/PHOBOS_DEIMOS [2]",
+      "0x0040A340  MOUNT /CATALOG/DEEP_LAYER [2]",
+      "0x0040A392  MOUNT /CATALOG/OPEN_SKY [4]",
+      "0x0040A3D8  CHECK MEMCARD_BRIDGE AC2->AA",
+      "0x0040A420  AUDIO WEBAUDIO_CTX 48000HZ",
+      "0x0040A474  XFADE CURVE=LINEAR 850MS",
+      "0x0040A4C8  INPUT HID.GAMEPAD_POLL 60HZ",
+      "0x0040A510  CACHE COVER_ART_PIPELINE OK",
+      "0x0040A560  READY MAIN_SYSTEM HANDOFF",
+    ];
+    const rightLines = [
+      "FCS_BUS ...... [LINKED]  0x88F0",
+      "DISPLAY_LAT .. [0.8 MS]  60.0HZ",
+      "MEM_REGION ... [MAPPED]  1600X900",
+      "SHADER_PIPE .. [WARM  ]  OK",
+      "DISC_VERIFY .. [SHA256]  IDLE",
+      "UNIFIED_PROF . [ACTIVE]  SYNC",
+      "AC1_RECOMP ... [SLOT  ]  PS1",
+      "AC2_PHOBOS ... [NATIVE]  PS2",
+      "AA_DEIMOS .... [NATIVE]  PS2",
+      "AC3_LAYER .... [SLOT  ]  PS2",
+      "NX_OPENSKY ... [SLOT  ]  PS2",
+      "LR_RAVEN ..... [SLOT  ]  PS2",
+      "FF_FORMULA ... [SLOT  ]  PSP",
+      "NET_RELEASE .. [GITHUB]  STANDBY",
+      "HUD_VISOR .... [CALIB ]  100%",
+      "COM_LINK ..... [ONLINE]  READY",
+    ];
+    const ll = $("#boot-log-l"), lr = $("#boot-log-r");
+    if (ll) ll.textContent = [...leftLines, ...leftLines, ...leftLines].join("\n");
+    if (lr) lr.textContent = [...rightLines, ...rightLines, ...rightLines].join("\n");
+  }
+
+  function scrambleInto(node, finalText, durMs = 340) {
+    const glyphs = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/-_";
+    const t0 = performance.now();
+    function tick(now) {
+      if (finished) return;
+      const p = Math.min(1, (now - t0) / durMs);
+      const locked = Math.floor(p * finalText.length);
+      let out = "";
+      for (let i = 0; i < finalText.length; i++) {
+        if (finalText[i] === " " || i < locked) out += finalText[i];
+        else out += glyphs[(Math.floor(now / 28) + i * 7) % glyphs.length];
+      }
+      node.textContent = out;
+      if (p < 1) requestAnimationFrame(tick);
+      else node.textContent = finalText;
+    }
+    requestAnimationFrame(tick);
+  }
+
+  function drawScopes(now) {
+    if (finished) return;
+    const t = (now - startAt) / 1000;
+    const c = $("#boot-scope");
+    if (c) {
+      const ctx = c.getContext("2d");
+      const W = c.width, H = c.height;
+      ctx.clearRect(0, 0, W, H);
+
+      // Top telemetry waveform box (3 stacked channels + numeric readouts)
+      const bx = 2, by = 2, bw = 250, bh = 96;
+      ctx.strokeStyle = "rgba(210,232,252,0.34)";
+      ctx.fillStyle = "rgba(8,18,32,0.42)";
+      ctx.lineWidth = 1;
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.strokeRect(bx, by, bw, bh);
+      ctx.fillRect(bx + bw + 4, by, 70, bh);
+      ctx.strokeRect(bx + bw + 4, by, 70, bh);
+
+      for (let ch = 0; ch < 3; ch++) {
+        const cy = by + 18 + ch * 30;
+        ctx.strokeStyle = "rgba(210,232,252,0.16)";
+        ctx.beginPath(); ctx.moveTo(bx + 6, cy); ctx.lineTo(bx + bw - 6, cy); ctx.stroke();
+
+        ctx.strokeStyle = ch === 1 ? "rgba(165,220,255,0.82)" : "rgba(232,244,255,0.78)";
+        ctx.beginPath();
+        for (let x = 0; x <= bw - 12; x += 3) {
+          const phase = (x * 0.085) - (t * (5.2 + ch * 1.4));
+          const spike = Math.sin(phase) * Math.exp(-Math.pow(((x / (bw - 12)) - ((t * 0.65 + ch * 0.31) % 1)), 2) * 42);
+          const y = cy + spike * 11 + Math.sin(x * 0.25 + t * 9 + ch) * 1.3;
+          if (x === 0) ctx.moveTo(bx + 6 + x, y);
+          else ctx.lineTo(bx + 6 + x, y);
+        }
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = "rgba(230,242,255,0.82)";
+      ctx.font = '700 10px "Orbitron", monospace';
+      const fpsVal = (59.4 + Math.sin(t * 7) * 0.6).toFixed(1);
+      ctx.fillText(fpsVal + " HZ", bx + bw + 10, by + 22);
+      ctx.fillStyle = "rgba(180,212,242,0.65)";
+      ctx.font = '600 9px "DejaVu Sans Mono", monospace';
+      ctx.fillText("SYNC", bx + bw + 10, by + 48);
+      ctx.fillText("48.0K", bx + bw + 10, by + 60);
+      ctx.fillStyle = "rgba(235,246,255,0.9)";
+      ctx.font = '700 12px "Orbitron", monospace';
+      ctx.fillText(String(S?.titles?.length || 11).padStart(2, "0") + " AC", bx + bw + 10, by + 86);
+
+      // Bottom Pulse Amplitude spectrum box
+      const sy = 108, sw = W - 4, sh = 94;
+      ctx.strokeStyle = "rgba(210,232,252,0.34)";
+      ctx.fillStyle = "rgba(8,18,32,0.42)";
+      ctx.fillRect(bx, sy, sw, sh);
+      ctx.strokeRect(bx, sy, sw, sh);
+
+      ctx.fillStyle = "rgba(210,232,252,0.62)";
+      ctx.font = '700 9px "Orbitron", monospace';
+      ctx.fillText("PULSE AMPLITUDE", bx + 8, sy + 14);
+
+      const bars = 46;
+      const barW = (sw - 16) / bars;
+      for (let i = 0; i < bars; i++) {
+        const n = Math.abs(Math.sin(i * 0.42 + t * 5.6) * Math.cos(i * 0.19 - t * 3.1));
+        const h = 4 + n * 34;
+        ctx.fillStyle = i % 9 === 0 ? "rgba(255,140,120,0.62)" : "rgba(218,236,255,0.52)";
+        ctx.fillRect(bx + 8 + i * barW, sy + 56 - h, Math.max(1.5, barW - 2), h);
+      }
+
+      // Dual baseline waves at bottom of spectrum box
+      for (let w = 0; w < 2; w++) {
+        ctx.strokeStyle = w === 0 ? "rgba(220,238,255,0.65)" : "rgba(135,205,255,0.45)";
+        ctx.beginPath();
+        const baseY = sy + 72 + w * 11;
+        for (let x = 0; x <= sw - 16; x += 4) {
+          const y = baseY + Math.sin(x * 0.11 + t * (6 + w * 3)) * (2.6 + w);
+          if (x === 0) ctx.moveTo(bx + 8 + x, y);
+          else ctx.lineTo(bx + 8 + x, y);
+        }
+        ctx.stroke();
+      }
+    }
+
+    // Update bottom progress bar smoothly over 0.25s -> 1.85s
+    const fill = $("#boot-fill"), pctEl = $("#boot-pct");
+    if (fill && pctEl) {
+      const p = Math.max(0, Math.min(1, (t - 0.22) / 1.65));
+      const eased = 1 - Math.pow(1 - p, 2.2);
+      fill.style.width = (eased * 100).toFixed(1) + "%";
+      pctEl.textContent = String(Math.round(eased * 100)).padStart(3, "0");
+    }
+
+    raf = requestAnimationFrame(drawScopes);
+  }
+
+  function start() {
+    if (!el || matchMedia("(prefers-reduced-motion:reduce)").matches) {
+      finish(false, true);
+      return;
+    }
+    buildTelemetry();
+    startAt = performance.now();
+    raf = requestAnimationFrame(drawScopes);
+
+    // Try opening Web Audio context early (works immediately in Chromium --app mode)
+    SFX.context(true);
+
+    at(120, () => {
+      $("#boot-wl")?.classList.add("on");
+      $("#boot-wr")?.classList.add("on");
+      $("#boot-main")?.classList.add("on");
+      $("#boot-line")?.classList.add("on");
+    });
+    at(230, () => {
+      $("#boot-com")?.classList.add("on");
+      $("#boot-gauge")?.classList.add("on");
+      el.classList.add("reveal");
+    });
+    at(380, () => {
+      $("#boot-scopes")?.classList.add("on");
+      $("#boot-ml")?.classList.add("on");
+      $("#boot-mr")?.classList.add("on");
+      const sub = $("#boot-sub");
+      if (sub) {
+        sub.classList.add("smear");
+        scrambleInto(sub, "NEST PROGRAM ACTIVE", 380);
+      }
+    });
+    at(540, () => {
+      $("#boot-t1")?.classList.add("on");
+      $("#boot-t2")?.classList.add("on");
+      $("#boot-t3")?.classList.add("on");
+    });
+    at(740, () => {
+      const sub = $("#boot-sub");
+      if (sub) { sub.classList.remove("smear"); sub.classList.add("lock"); }
+    });
+
+    const checks = [
+      ["boot-c0", () => `${S?.titles?.length || 11} OK`],
+      ["boot-c1", () => "NORM"],
+      ["boot-c2", () => "SYNC"],
+      ["boot-c3", () => "ON"],
+    ];
+    checks.forEach(([id, valFn], idx) => {
+      at(900 + idx * 190, () => {
+        const row = $("#" + id);
+        if (!row) return;
+        row.classList.add("on");
+        const v = row.querySelector(".val");
+        if (v) v.textContent = "...";
+        SFX.play("bootStep");
+        at(115, () => {
+          row.classList.add("ok");
+          if (v) v.textContent = valFn();
+        });
+      });
+    });
+
+    at(1860, () => SFX.play("bootReady"));
+    at(2420, () => finish(false));
+  }
+
+  function finish(userSkipped = false, instant = false) {
+    if (finished) return;
+    finished = true;
+    bootActive = false;
+    timers.forEach(clearTimeout);
+    timers.length = 0;
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    if (userSkipped) SFX.unlock();
+    if (el) {
+      if (instant) {
+        el.classList.add("done", "gone");
+      } else {
+        el.classList.add("done");
+        setTimeout(() => el.classList.add("gone"), 440);
+      }
+    }
+    BGM.sync(true);
+  }
+
+  return {start, finish};
+})();
+
+// Boot & periodic state refresh (for live download progress & running status)
+(async () => {
+  const hash = location.hash.slice(1);
+  if (["title", "coll", "mis", "mods", "settings"].includes(hash)) screen = hash;
+  Boot.start();
+  await refresh();
+  if (S?.titles?.[selIdx]?.music_url) BGM.preload(S.titles[selIdx].music_url);
+  setInterval(() => {
+    if (!S) return;
+    const busy = S.titles.some(t => t.download?.busy || t.running);
+    if (busy || document.visibilityState === "visible") refresh();
+  }, 1500);
+  setInterval(() => {
+    const t = currentClock();
+    $$(".topbar .clock").forEach(el => { if (el.textContent !== t) el.textContent = t; });
+  }, 15000);
+})();
+</script>
+</body>
+</html>

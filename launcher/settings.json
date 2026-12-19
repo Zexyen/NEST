@@ -1,0 +1,668 @@
+{
+  "tabs": [
+    {
+      "id": "display",
+      "title": "DISPLAY",
+      "rows": [
+        {
+          "key": "resolution",
+          "label": "Resolution",
+          "kind": "choice",
+          "values": ["original", "2x", "3x", "4x", "5x", "6x", "display"],
+          "labels": [
+            "1x (640x448)",
+            "2x (1280x896)",
+            "3x (1920x1344)",
+            "4x (2560x1792)",
+            "5x (3200x2240)",
+            "6x (3840x2688, 4K)",
+            "Match the screen"
+          ],
+          "default": "original",
+          "help": "Internal resolution the game is rendered at. Higher is sharper and costs more GPU; 6x is 4K."
+        },
+        {
+          "key": "frame_rate",
+          "label": "Frame rate",
+          "kind": "choice",
+          "values": ["60", "120", "144", "display", "unlocked"],
+          "labels": ["60 (Original)", "120", "144", "Display", "Unlocked"],
+          "default": "60",
+          "help": "Target frames per second during gameplay. Simulation and physics stay at 60 Hz; Unlocked removes the cap."
+        },
+        {
+          "key": "aspect",
+          "label": "Aspect ratio",
+          "kind": "choice",
+          "values": ["4:3", "16:10", "16:9", "21:9", "32:9", "auto"],
+          "labels": ["4:3", "16:10", "16:9", "21:9", "32:9", "Auto (fill window)"],
+          "default": "4:3",
+          "help": "Arbitrary aspect ratio scaling (Hor+ widescreen) with aspect-corrected HUD and menus."
+        },
+        {
+          "key": "hud_layout",
+          "label": "HUD layout",
+          "kind": "choice",
+          "values": ["corners", "centered"],
+          "labels": ["Corners", "Centered (4:3)"],
+          "default": "corners",
+          "help": "Corners pushes outer in-game HUD elements (AP, Energy, Radar, Weapon, Heat) to the screen edges; Centered keeps them in the 4:3 safe area."
+        },
+        {
+          "key": "menu_layout",
+          "label": "Menu layout",
+          "kind": "choice",
+          "values": ["extended", "centered"],
+          "labels": ["Extended", "Centered (4:3)"],
+          "default": "extended",
+          "help": "Extended stretches menu bars across the full width and anchors Garage panels to the screen edges; Centered keeps them in the 4:3 safe area."
+        },
+        {
+          "key": "fullscreen",
+          "label": "Fullscreen",
+          "kind": "choice",
+          "values": ["off", "on"],
+          "labels": ["Off", "On"],
+          "default": "off",
+          "help": "Play in a window or fullscreen. F11 also toggles it in-game."
+        },
+        {
+          "key": "fullscreen_mode",
+          "label": "Fullscreen mode",
+          "kind": "choice",
+          "values": ["borderless", "exclusive"],
+          "labels": ["Borderless", "Exclusive (60/120 Hz)"],
+          "default": "borderless",
+          "help": "Borderless switches cleanly between displays. Exclusive locks the monitor to 60 or 120 Hz for minimal judder."
+        },
+        {
+          "key": "vsync",
+          "label": "V-sync",
+          "kind": "choice",
+          "values": ["off", "on"],
+          "labels": ["Off", "On"],
+          "default": "off",
+          "help": "Wait for the display refresh so the image never tears."
+        },
+        {
+          "key": "vrr",
+          "label": "VRR",
+          "kind": "choice",
+          "values": ["off", "on"],
+          "labels": ["Off", "On"],
+          "default": "off",
+          "help": "For G-Sync or FreeSync displays: lets the screen refresh follow the game's presentation."
+        },
+        {
+          "key": "frame_pacing",
+          "label": "Frame pacing",
+          "kind": "choice",
+          "values": ["on", "off"],
+          "labels": ["On", "Off"],
+          "default": "on",
+          "help": "Paces frame delivery evenly so motion stays smooth."
+        },
+        {
+          "key": "hdr",
+          "label": "HDR output",
+          "kind": "choice",
+          "values": ["off", "on"],
+          "labels": ["Off", "On"],
+          "default": "off",
+          "help": "Outputs HDR10 (PQ / Rec.2020) or scRGB on supported displays, expanding highlights while keeping menus at paper white."
+        },
+        {
+          "key": "hdr_peak_nits",
+          "label": "HDR peak brightness",
+          "kind": "slider",
+          "min": 400,
+          "max": 2000,
+          "step": 100,
+          "default": "1000",
+          "unit": " nits",
+          "help": "Peak display luminance in nits for HDR highlight expansion and HDR10 metadata."
+        },
+        {
+          "key": "hdr_paper_white",
+          "label": "HDR paper white",
+          "kind": "slider",
+          "min": 100,
+          "max": 400,
+          "step": 25,
+          "default": "200",
+          "unit": " nits",
+          "help": "Reference SDR white and UI brightness in nits when HDR is active (200 nits is the BT.2408 standard)."
+        }
+      ]
+    },
+    {
+      "id": "graphics",
+      "title": "GRAPHICS",
+      "rows": [
+        {
+          "key": "antialiasing",
+          "label": "Anti-aliasing",
+          "kind": "choice",
+          "values": ["off", "fxaa", "smaa"],
+          "labels": ["Off", "FXAA", "SMAA"],
+          "default": "off",
+          "help": "Post-process edge smoothing: FXAA is soft and fast, SMAA is sharper."
+        },
+        {
+          "key": "msaa",
+          "label": "MSAA",
+          "kind": "choice",
+          "values": ["off", "2x", "4x", "8x"],
+          "labels": ["Off", "2x", "4x", "8x"],
+          "default": "off",
+          "help": "Multisample anti-aliasing on 3D geometry edges for clean, stable lines."
+        },
+        {
+          "key": "gpu_boost",
+          "label": "GPU boost",
+          "kind": "choice",
+          "values": ["on", "off"],
+          "labels": ["On", "Off"],
+          "default": "on",
+          "help": "Keeps NVIDIA GPU clocks steady so new scenes do not hitch. Turn off to save battery."
+        },
+        {
+          "key": "hd_textures",
+          "label": "HD Texture Pack (Built-in)",
+          "kind": "choice",
+          "values": ["on", "off"],
+          "labels": ["On", "Off"],
+          "default": "on",
+          "help": "Real-time GPU edge-aware upscaling of all game textures with mipmaps and 16x anisotropic filtering. Press Tab in-game to compare.",
+          "screen": "mods"
+        },
+        {
+          "key": "hd_texture_scale",
+          "label": "HD texture scale",
+          "kind": "choice",
+          "values": ["2x", "4x"],
+          "labels": ["2x", "4x"],
+          "default": "4x",
+          "help": "Upscale factor for the built-in HD texture pack. 4x gives the sharpest mech armor and HUD detail.",
+          "screen": "mods"
+        },
+        {
+          "key": "hd_fonts",
+          "label": "HD UI Fonts",
+          "kind": "choice",
+          "values": ["on", "off"],
+          "labels": ["On", "Off"],
+          "default": "on",
+          "help": "Replaces low-resolution PS2 menu, dialogue, and HUD fonts with the built-in HD font package.",
+          "screen": "mods"
+        },
+        {
+          "key": "texture_pack",
+          "label": "Custom texture pack",
+          "kind": "choice",
+          "values": ["on", "off"],
+          "labels": ["On", "Off"],
+          "default": "on",
+          "help": "Load custom PCSX2-format replacement textures (PNG/DDS) from the texture pack folder.",
+          "screen": "mods"
+        },
+        {
+          "key": "texture_pack_dir",
+          "label": "Texture pack folder",
+          "kind": "path",
+          "default": "",
+          "screen": "mods",
+          "per_game_only": true,
+          "help": "Optional custom folder for this game's texture pack. Empty uses the \"texture pack\" folder in the game's data directory."
+        }
+      ]
+    },
+    {
+      "id": "audio",
+      "title": "AUDIO",
+      "rows": [
+        {
+          "key": "master_volume",
+          "label": "Master volume",
+          "kind": "slider",
+          "min": 0,
+          "max": 100,
+          "step": 5,
+          "default": "50",
+          "unit": "%",
+          "help": "Overall game sound level, from silent to full."
+        },
+        {
+          "key": "audio_mode",
+          "label": "Output mode",
+          "kind": "choice",
+          "values": ["stereo", "hrtf", "surround_51", "surround_71"],
+          "labels": ["Stereo (Original)", "Headphones (3D HRTF)", "5.1 Surround", "7.1 Surround"],
+          "default": "stereo",
+          "help": "Spatial audio powered by Steam Audio: original stereo, 3D binaural headphone HRTF, or discrete 5.1 / 7.1 surround."
+        }
+      ]
+    },
+    {
+      "id": "controls",
+      "title": "CONTROLS",
+      "rows": [
+        {
+          "key": "controller_layout",
+          "label": "Controller layout",
+          "kind": "choice",
+          "values": ["classic", "classic_analog", "modern"],
+          "labels": ["Classic", "Classic + Analog", "Modern"],
+          "default": "classic",
+          "help": "Classic uses original PS2 buttons; Classic + Analog (where supported, falls back to Classic on Deimos) adds dual-stick movement/look; Modern is an AC6-style twin-stick preset."
+        },
+        {
+          "key": "invert_look_y",
+          "label": "Invert look Y",
+          "kind": "choice",
+          "values": ["off", "on"],
+          "labels": ["Off", "On"],
+          "default": "off",
+          "help": "With analog/Modern controller layouts, pushing the right stick up looks down."
+        },
+        {
+          "key": "mouse_look",
+          "label": "Mouse camera",
+          "kind": "choice",
+          "values": ["on", "off"],
+          "labels": ["On", "Off"],
+          "default": "on",
+          "help": "Native raw mouse camera in missions and the arena (LMB fire, RMB blade/event, wheel swap weapon). Releases cursor in menus."
+        },
+        {
+          "key": "mouse_sensitivity",
+          "label": "Mouse sensitivity",
+          "kind": "slider",
+          "min": 10,
+          "max": 200,
+          "step": 10,
+          "default": "100",
+          "unit": "%",
+          "help": "Native mouse camera turning speed (10% to 200%)."
+        },
+        {
+          "key": "invert_mouse_y",
+          "label": "Invert mouse Y",
+          "kind": "choice",
+          "values": ["off", "on"],
+          "labels": ["Off", "On"],
+          "default": "off",
+          "help": "With native mouse camera on, moving the mouse up looks down."
+        },
+        {
+          "key": "button_prompts",
+          "label": "Button prompts",
+          "kind": "choice",
+          "values": ["auto", "playstation", "xbox", "switch", "keyboard"],
+          "labels": ["Auto", "PlayStation", "Xbox", "Nintendo Switch", "Keyboard"],
+          "default": "auto",
+          "help": "Button icons shown in menus, Key Assign, and the NEST launcher. Auto switches live as you use keyboard or controllers."
+        }
+      ]
+    },
+    {
+      "id": "keyboard",
+      "title": "KEYBOARD",
+      "rows": [
+        {
+          "key": "bind.keyboard.play.up",
+          "label": "Move forward",
+          "kind": "key",
+          "default": "W",
+          "help": "Moves your AC forward in missions and the arena."
+        },
+        {
+          "key": "bind.keyboard.play.down",
+          "label": "Move back",
+          "kind": "key",
+          "default": "S",
+          "help": "Moves your AC backward in missions and the arena."
+        },
+        {
+          "key": "bind.keyboard.play.left",
+          "label": "Strafe left",
+          "kind": "key",
+          "default": "A",
+          "help": "Strafes left in missions and the arena."
+        },
+        {
+          "key": "bind.keyboard.play.right",
+          "label": "Strafe right",
+          "kind": "key",
+          "default": "D",
+          "help": "Strafes right in missions and the arena."
+        },
+        {
+          "key": "bind.keyboard.play.cross",
+          "label": "Boost / jump",
+          "kind": "key",
+          "default": "SPACE",
+          "help": "Jumps and fires boosters in missions and the arena."
+        },
+        {
+          "key": "bind.keyboard.play.l3",
+          "label": "Over boost",
+          "kind": "key",
+          "default": "LEFT SHIFT",
+          "help": "Activates Over Boost in missions and the arena."
+        },
+        {
+          "key": "bind.keyboard.play.r1",
+          "label": "Limiter release",
+          "kind": "key",
+          "default": "X",
+          "help": "Activates Limiter Release on cores with OB Limit."
+        },
+        {
+          "key": "bind.keyboard.play.square",
+          "label": "Fire weapon (also LMB)",
+          "kind": "key",
+          "default": "F",
+          "help": "Fires the active weapon. Left mouse button also fires when Mouse camera is on."
+        },
+        {
+          "key": "bind.keyboard.play.circle",
+          "label": "Blade / event (also RMB)",
+          "kind": "key",
+          "default": "E",
+          "help": "Swings the laser blade and activates switches/doors."
+        },
+        {
+          "key": "bind.keyboard.play.triangle",
+          "label": "Change weapon (also wheel)",
+          "kind": "key",
+          "default": "Q",
+          "help": "Cycles equipped weapons. Mouse wheel also swaps weapons."
+        },
+        {
+          "key": "bind.keyboard.play.l1",
+          "label": "Extension",
+          "kind": "key",
+          "default": "R",
+          "help": "Triggers your AC's equipped Extension part."
+        },
+        {
+          "key": "bind.keyboard.play.r3",
+          "label": "Center camera (also MMB)",
+          "kind": "key",
+          "default": "C",
+          "help": "Resets vertical camera pitch to level."
+        },
+        {
+          "key": "bind.keyboard.play.select",
+          "label": "Map",
+          "kind": "key",
+          "default": "M",
+          "help": "Opens and closes the mission map overlay."
+        },
+        {
+          "key": "bind.keyboard.play.start",
+          "label": "Pause (also Esc)",
+          "kind": "key",
+          "default": "ENTER",
+          "help": "Pauses a mission or skips dialogue cutscenes."
+        },
+        {
+          "key": "bind.keyboard.game.up",
+          "label": "Menu up",
+          "kind": "key",
+          "default": "UP ARROW",
+          "help": "Moves up in menus."
+        },
+        {
+          "key": "bind.keyboard.game.down",
+          "label": "Menu down",
+          "kind": "key",
+          "default": "DOWN ARROW",
+          "help": "Moves down in menus."
+        },
+        {
+          "key": "bind.keyboard.game.left",
+          "label": "Menu left",
+          "kind": "key",
+          "default": "LEFT ARROW",
+          "help": "Moves left in menus."
+        },
+        {
+          "key": "bind.keyboard.game.right",
+          "label": "Menu right",
+          "kind": "key",
+          "default": "RIGHT ARROW",
+          "help": "Moves right in menus."
+        },
+        {
+          "key": "bind.keyboard.game.cross",
+          "label": "Menu confirm (Cross)",
+          "kind": "key",
+          "default": "X",
+          "help": "Confirms in menus."
+        },
+        {
+          "key": "bind.keyboard.game.circle",
+          "label": "Menu back (Circle)",
+          "kind": "key",
+          "default": "C",
+          "help": "Goes back or cancels in menus."
+        },
+        {
+          "key": "bind.keyboard.game.square",
+          "label": "Menu Square",
+          "kind": "key",
+          "default": "Z",
+          "help": "Presses Square in menus."
+        },
+        {
+          "key": "bind.keyboard.game.triangle",
+          "label": "Menu Triangle",
+          "kind": "key",
+          "default": "V",
+          "help": "Presses Triangle in menus."
+        },
+        {
+          "key": "bind.keyboard.game.l1",
+          "label": "Menu L1",
+          "kind": "key",
+          "default": "Q",
+          "help": "Presses L1 in menus (switches tabs / rotates AC in Garage)."
+        },
+        {
+          "key": "bind.keyboard.game.r1",
+          "label": "Menu R1",
+          "kind": "key",
+          "default": "E",
+          "help": "Presses R1 in menus (switches tabs / rotates AC in Garage)."
+        },
+        {
+          "key": "bind.keyboard.game.l2",
+          "label": "Menu L2",
+          "kind": "key",
+          "default": "1",
+          "help": "Presses L2 in menus."
+        },
+        {
+          "key": "bind.keyboard.game.r2",
+          "label": "Menu R2",
+          "kind": "key",
+          "default": "3",
+          "help": "Presses R2 in menus."
+        },
+        {
+          "key": "bind.keyboard.game.l3",
+          "label": "Menu L3",
+          "kind": "key",
+          "default": "NONE",
+          "help": "Presses L3 in menus."
+        },
+        {
+          "key": "bind.keyboard.game.r3",
+          "label": "Menu R3",
+          "kind": "key",
+          "default": "NONE",
+          "help": "Presses R3 in menus."
+        },
+        {
+          "key": "bind.keyboard.game.start",
+          "label": "Menu Start",
+          "kind": "key",
+          "default": "ENTER",
+          "help": "Presses Start on the title screen and in menus."
+        },
+        {
+          "key": "bind.keyboard.game.select",
+          "label": "Menu Select",
+          "kind": "key",
+          "default": "BACKSPACE",
+          "help": "Presses Select in menus."
+        }
+      ]
+    },
+    {
+      "id": "system",
+      "title": "SYSTEM",
+      "rows": [
+        {
+          "key": "fps_counter",
+          "label": "FPS counter",
+          "kind": "choice",
+          "values": ["off", "on"],
+          "labels": ["Off", "On"],
+          "default": "off",
+          "help": "Shows frames per second in a corner. F1 also toggles it."
+        },
+        {
+          "key": "fps_detail",
+          "label": "FPS detail",
+          "kind": "choice",
+          "values": ["off", "on"],
+          "labels": ["Off", "On"],
+          "default": "off",
+          "help": "With the FPS counter on, also shows CPU thread and GPU load."
+        },
+        {
+          "key": "refresh_lock",
+          "label": "Refresh lock",
+          "kind": "choice",
+          "values": ["on", "off"],
+          "labels": ["On", "Off"],
+          "default": "on",
+          "help": "Locks frame timing to display refresh when VRR is off."
+        },
+        {
+          "key": "update_check",
+          "label": "Check for updates",
+          "kind": "choice",
+          "values": ["on", "off"],
+          "labels": ["On", "Off"],
+          "default": "on",
+          "help": "Automatically check GitHub for newer Phobos & Deimos releases when NEST opens."
+        },
+        {
+          "key": "ac2_save_dir",
+          "label": "AC2 save folder",
+          "kind": "path",
+          "default": "",
+          "games": ["aa"],
+          "per_game_only": true,
+          "help": "Optional path to an Armored Core 2 (Phobos) memcard or BASLUS-20014 save folder for Another Age save transfer. Empty automatically links to NEST's Phobos memcard."
+        }
+      ]
+    }
+  ],
+  "key_names": {
+    "KeyA": "A",
+    "KeyB": "B",
+    "KeyC": "C",
+    "KeyD": "D",
+    "KeyE": "E",
+    "KeyF": "F",
+    "KeyG": "G",
+    "KeyH": "H",
+    "KeyI": "I",
+    "KeyJ": "J",
+    "KeyK": "K",
+    "KeyL": "L",
+    "KeyM": "M",
+    "KeyN": "N",
+    "KeyO": "O",
+    "KeyP": "P",
+    "KeyQ": "Q",
+    "KeyR": "R",
+    "KeyS": "S",
+    "KeyT": "T",
+    "KeyU": "U",
+    "KeyV": "V",
+    "KeyW": "W",
+    "KeyX": "X",
+    "KeyY": "Y",
+    "KeyZ": "Z",
+    "Digit0": "0",
+    "Digit1": "1",
+    "Digit2": "2",
+    "Digit3": "3",
+    "Digit4": "4",
+    "Digit5": "5",
+    "Digit6": "6",
+    "Digit7": "7",
+    "Digit8": "8",
+    "Digit9": "9",
+    "ArrowUp": "UP ARROW",
+    "ArrowDown": "DOWN ARROW",
+    "ArrowLeft": "LEFT ARROW",
+    "ArrowRight": "RIGHT ARROW",
+    "Space": "SPACE",
+    "Enter": "ENTER",
+    "Backspace": "BACKSPACE",
+    "ShiftLeft": "LEFT SHIFT",
+    "ShiftRight": "RIGHT SHIFT",
+    "ControlLeft": "LEFT CTRL",
+    "ControlRight": "RIGHT CTRL",
+    "AltLeft": "LEFT ALT",
+    "AltRight": "RIGHT ALT",
+    "CapsLock": "CAPS LOCK",
+    "Insert": "INSERT",
+    "Delete": "DELETE",
+    "Home": "HOME",
+    "End": "END",
+    "PageUp": "PAGE UP",
+    "PageDown": "PAGE DOWN",
+    "F2": "F2",
+    "F3": "F3",
+    "F4": "F4",
+    "F5": "F5",
+    "F6": "F6",
+    "F7": "F7",
+    "F8": "F8",
+    "F11": "F11",
+    "Numpad0": "NUM 0",
+    "Numpad1": "NUM 1",
+    "Numpad2": "NUM 2",
+    "Numpad3": "NUM 3",
+    "Numpad4": "NUM 4",
+    "Numpad5": "NUM 5",
+    "Numpad6": "NUM 6",
+    "Numpad7": "NUM 7",
+    "Numpad8": "NUM 8",
+    "Numpad9": "NUM 9",
+    "NumpadDecimal": "NUM POINT",
+    "NumpadAdd": "NUM PLUS",
+    "NumpadSubtract": "NUM MINUS",
+    "NumpadMultiply": "NUM TIMES",
+    "NumpadDivide": "NUM DIVIDE",
+    "Semicolon": "SEMICOLON",
+    "Equal": "EQUALS",
+    "Comma": "COMMA",
+    "Minus": "MINUS",
+    "Period": "PERIOD",
+    "Slash": "SLASH",
+    "Backquote": "BACKQUOTE",
+    "BracketLeft": "LEFT BRACKET",
+    "Backslash": "BACKSLASH",
+    "BracketRight": "RIGHT BRACKET",
+    "Quote": "APOSTROPHE"
+  }
+}
