@@ -1549,7 +1549,9 @@ class NestLauncher:
             else:
                 flags = {"start_new_session": True}
 
-            env = dict(os.environ, PS2HOST_NO_LAUNCHER="1", RECOMPLAUNCHER="1")
+            env = {k: v for k, v in os.environ.items() if k not in ("APPDIR", "APPIMAGE", "ARGV0", "OWD")}
+            env["PS2HOST_NO_LAUNCHER"] = "1"
+            env["RECOMPLAUNCHER"] = "1"
             cmd = [exe, "--no-launcher", "--game", disc_info["path"], "--data", data_dir]
             proc = subprocess.Popen(
                 cmd,
@@ -1564,7 +1566,7 @@ class NestLauncher:
             write_pid(self.game_pid_path(game_id), proc.pid)
             started_at = time.time()
             threading.Thread(target=self._watch_game_proc, args=(game_id, proc, started_at), daemon=True).start()
-        return {"ok": True, "game": game_id, "pid": proc.pid}
+        return {"ok": True, "game": game_id, "pid": proc.pid, "closing": True}
 
     def _watch_game_proc(self, game_id: str, proc: subprocess.Popen, started_at: float) -> None:
         try:
@@ -1824,7 +1826,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             except Exception:
                 traceback.print_exc()
                 return self.send_json(500, {"error": "The launcher hit an error. Its console says more."})
-            if path == "/api/exit":
+            if path == "/api/exit" or (path == "/api/game/play" and isinstance(payload, dict) and payload.get("ok")):
                 server.exit.set()
                 threading.Thread(target=server.shutdown, daemon=True).start()
             return None
@@ -2004,7 +2006,22 @@ def main(argv=None) -> int:
             ]
             if args.fullscreen:
                 cmd.append("--start-fullscreen")
-            subprocess.run(cmd)
+            bproc = subprocess.Popen(cmd)
+            try:
+                while bproc.poll() is None:
+                    if server.exit.wait(0.15):
+                        try:
+                            bproc.wait(timeout=0.45)
+                        except subprocess.TimeoutExpired:
+                            bproc.terminate()
+                            try:
+                                bproc.wait(timeout=2.0)
+                            except subprocess.TimeoutExpired:
+                                bproc.kill()
+                        break
+            finally:
+                if bproc.poll() is None:
+                    bproc.terminate()
         else:
             if not args.no_window:
                 webbrowser.open(url)

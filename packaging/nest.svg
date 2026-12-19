@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#183a66"/>
+      <stop offset="70%" stop-color="#071326"/>
+      <stop offset="100%" stop-color="#040811"/>
+    </radialGradient>
+    <radialGradient id="core" cx="40%" cy="35%" r="65%">
+      <stop offset="0%" stop-color="#ffaa55"/>
+      <stop offset="65%" stop-color="#ff6a2f"/>
+      <stop offset="100%" stop-color="#c43812"/>
+    </radialGradient>
+  </defs>
+  <rect width="256" height="256" rx="52" fill="#040914"/>
+  <circle cx="128" cy="128" r="110" fill="#060b16" stroke="#ff8a3a" stroke-width="4" stroke-dasharray="3 11"/>
+  <circle cx="128" cy="128" r="88" fill="url(#bg)" stroke="#eaf3ff" stroke-width="3.5"/>
+  <!-- 4 era nodes (Undercity, Phobos/Deimos, Deep Layer, Open Sky) -->
+  <circle cx="128" cy="56" r="10.5" fill="#ff9b3a"/>
+  <circle cx="200" cy="128" r="10.5" fill="#3fb4ff"/>
+  <circle cx="128" cy="200" r="10.5" fill="#3fffc4"/>
+  <circle cx="56" cy="128" r="10.5" fill="#f2e14a"/>
+  <!-- Inner Nest hexagon -->
+  <polygon points="164.4,149 128,170 91.6,149 91.6,107 128,86 164.4,107" fill="none" stroke="#3fb4ff" stroke-width="5.5" stroke-linejoin="round"/>
+  <!-- Tilted orbit ring -->
+  <ellipse cx="128" cy="128" rx="74" ry="22" transform="rotate(-22 128 128)" fill="none" stroke="#5fe0ff" stroke-width="4.5"/>
+  <!-- Mars core -->
+  <circle cx="128" cy="128" r="16" fill="url(#core)"/>
+</svg>

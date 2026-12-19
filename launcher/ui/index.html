@@ -1572,8 +1572,16 @@ async function runPrimary(kind) {
   if (kind === "play") {
     SFX.play("sortie");
     BGM.fadeOutNow();
-    const r = await post("game/play", {game: t.id});
-    if (r?.ok) toast(`Launching ${t.name} directly...`);
+    try {
+      const r = await api("game/play", {game: t.id});
+      if (r?.ok) {
+        toast(`Launching ${t.name}...`);
+        setTimeout(() => { try { window.close(); } catch {} }, 180);
+      }
+    } catch (e) {
+      SFX.play("denied");
+      toast(e instanceof TypeError ? "Can't reach NEST launcher." : e.message, true);
+    }
   }
 }
 

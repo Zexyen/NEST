@@ -392,6 +392,51 @@ class HttpApiTests(unittest.TestCase):
         self.assertAlmostEqual(uw32[0] / uw32[1], 5120 / 1440, places=2)
         self.assertEqual(uw32[1], 900)
 
+    def test_play_game_api_closes_launcher(self):
+        with tempfile.TemporaryDirectory() as root:
+            launcher = nl.NestLauncher(data_dir=root)
+            bin_dir = launcher.game_bin_dir("ac2")
+            os.makedirs(bin_dir, exist_ok=True)
+            exe = os.path.join(bin_dir, "ac2.exe" if nl.PLATFORM == "windows" else "ac2")
+            with open(exe, "wb") as handle:
+                handle.write(b"fake")
+            os.chmod(exe, 0o755)
+
+            disc_path = os.path.join(root, "ac2.iso")
+            with open(disc_path, "wb") as handle:
+                handle.write(b"fake")
+            launcher._game_cfg("ac2")["disc_path"] = disc_path
+
+            fake_proc = mock.MagicMock()
+            fake_proc.pid = 42425
+            fake_proc.poll.return_value = 0
+            fake_proc.wait.return_value = 0
+            verified = {"path": disc_path, "status": "verified", "size": 4, "boot": "SLUS_200.14", "region": "NTSC-U", "sha256": None, "message": "ok"}
+
+            server = nl.make_server(launcher, port=0)
+            port = server.server_address[1]
+            t = threading.Thread(target=server.serve_forever, daemon=True)
+            t.start()
+            try:
+                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                with mock.patch.object(launcher, "game_disc", return_value=verified), \
+                     mock.patch.object(nl.subprocess, "Popen", return_value=fake_proc):
+                    conn.request(
+                        "POST",
+                        "/api/game/play",
+                        body=json.dumps({"game": "ac2"}),
+                        headers={"X-Affogato-Token": server.token, "Content-Type": "application/json"},
+                    )
+                    resp = conn.getresponse()
+                    data = json.loads(resp.read().decode("utf-8"))
+                    self.assertEqual(resp.status, 200)
+                    self.assertTrue(data["ok"])
+                    self.assertTrue(data["closing"])
+                    self.assertTrue(server.exit.wait(timeout=2.0))
+            finally:
+                server.shutdown()
+                server.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()
