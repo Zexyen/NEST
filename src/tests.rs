@@ -1,21 +1,19 @@
 //! Unit and integration tests for the NEST Rust backend (no network required).
 
+use crate::api;
 use crate::disc::{self, DiscCheck, FLAG_DIRECTORY, SECTOR_SIZE, SYNC};
 use crate::ini;
 use crate::launcher::NestLauncher;
 use crate::platform;
 use crate::releases;
-use crate::server::NestServer;
 use flate2::write::DeflateEncoder;
 use flate2::Compression;
-use serde_json::{json, Value};
+use serde_json::json;
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::{Read, Write};
-use std::net::TcpStream;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 struct TempDir {
@@ -351,65 +349,6 @@ fn build_chd_v5(
     out.extend_from_slice(&cm);
     out.extend_from_slice(&mb);
     out
-}
-
-fn http_request(
-    port: u16,
-    method: &str,
-    path: &str,
-    headers: &[(&str, &str)],
-    body: &[u8],
-) -> (u16, String, Vec<u8>) {
-    let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("connect");
-    stream
-        .set_read_timeout(Some(Duration::from_secs(5)))
-        .unwrap();
-    let has_host = headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("host"));
-    let mut raw = format!("{method} {path} HTTP/1.0\r\n");
-    if !has_host {
-        raw.push_str(&format!("Host: 127.0.0.1:{port}\r\n"));
-    }
-    for (k, v) in headers {
-        raw.push_str(&format!("{k}: {v}\r\n"));
-    }
-    if !body.is_empty() || method == "POST" {
-        raw.push_str(&format!("Content-Length: {}\r\n", body.len()));
-    }
-    raw.push_str("Connection: close\r\n\r\n");
-    stream.write_all(raw.as_bytes()).unwrap();
-    if !body.is_empty() {
-        stream.write_all(body).unwrap();
-    }
-    let mut resp = Vec::new();
-    stream.read_to_end(&mut resp).unwrap();
-
-    let sep = resp
-        .windows(4)
-        .position(|w| w == b"\r\n\r\n")
-        .expect("http header separator");
-    let head_str = String::from_utf8_lossy(&resp[..sep]).into_owned();
-    let body_bytes = resp[sep + 4..].to_vec();
-    let status: u16 = head_str
-        .lines()
-        .next()
-        .unwrap()
-        .split_whitespace()
-        .nth(1)
-        .unwrap()
-        .parse()
-        .unwrap();
-    (status, head_str, body_bytes)
-}
-
-fn header_from_raw(raw_head: &str, name: &str) -> Option<String> {
-    for line in raw_head.lines().skip(1) {
-        if let Some((k, v)) = line.split_once(':') {
-            if k.trim().eq_ignore_ascii_case(name) {
-                return Some(v.trim().to_string());
-            }
-        }
-    }
-    None
 }
 
 #[test]
@@ -755,116 +694,38 @@ fn test_release_selection_and_safe_archive_checks() {
 }
 
 #[test]
-fn test_server_auth_state_covers_and_music() {
-    let tmp = TempDir::new("http");
+fn test_api_state_covers_and_music() {
+    let tmp = TempDir::new("api");
     let launcher = NestLauncher::new(Some(tmp.path().to_path_buf())).unwrap();
     fs::write(launcher.covers_dir.join("ac2.png"), b"\x89PNG\r\n\x1a\nFAKEPNG").unwrap();
 
-    let server = NestServer::bind(launcher.clone(), 0).unwrap();
-    let handle = server.spawn();
-    let port = server.port;
-    let tok = server.token.clone();
-
-    let (status, _, body) = http_request(port, "GET", "/", &[], &[]);
-    assert_eq!(status, 200);
-    let html = String::from_utf8_lossy(&body);
-    assert!(html.contains(&tok));
-    assert!(html.contains("/icon.svg") && html.contains("/favicon.ico"));
-
-    let (status, head, svg) = http_request(port, "GET", "/icon.svg", &[], &[]);
-    assert_eq!(status, 200);
-    assert_eq!(header_from_raw(&head, "Content-Type").as_deref(), Some("image/svg+xml"));
-    assert!(String::from_utf8_lossy(&svg).contains("<svg"));
-
-    let (status, head, png) = http_request(port, "GET", "/icon.png", &[], &[]);
-    assert_eq!(status, 200);
-    assert_eq!(header_from_raw(&head, "Content-Type").as_deref(), Some("image/png"));
-    assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
-
-    let (status, head, ico) = http_request(port, "GET", "/favicon.ico", &[], &[]);
-    assert_eq!(status, 200);
-    assert_eq!(header_from_raw(&head, "Content-Type").as_deref(), Some("image/x-icon"));
-    assert!(ico.starts_with(&[0, 0, 1, 0]));
-
-    let (status, _, _) = http_request(port, "GET", "/api/state", &[], &[]);
-    assert_eq!(status, 403);
-
-    let (status, _, _) = http_request(
-        port,
-        "GET",
-        "/api/state",
-        &[("Host", "evil.example"), ("X-Affogato-Token", &tok)],
-        &[],
-    );
-    assert_eq!(status, 403);
-
-    let (status, _, body) = http_request(
-        port,
-        "GET",
-        "/api/state",
-        &[("X-Affogato-Token", &tok)],
-        &[],
-    );
-    assert_eq!(status, 200);
-    let state: Value = serde_json::from_slice(&body)
-        .unwrap_or_else(|e| panic!("bad json: {e} body={:?}", String::from_utf8_lossy(&body)));
+    let state = api::dispatch(&launcher, "state", &json!({})).unwrap();
     let titles = state["titles"].as_array().unwrap();
     assert_eq!(titles.len(), 11);
     assert_eq!(state["eras"].as_array().unwrap().len(), 4);
+    assert_eq!(titles.iter().find(|t| t["id"] == "ac2").unwrap()["has_custom_cover"], false);
+    assert_eq!(api::dispatch(&launcher, "nope", &json!({})).unwrap_err().status, 404);
 
-    let ac2 = titles.iter().find(|t| t["id"] == "ac2").unwrap();
-    assert!(ac2["cover_url"]
-        .as_str()
-        .unwrap()
-        .starts_with("/api/cover/ac2"));
-    assert_eq!(ac2["has_custom_cover"], false);
-
-    for gid in ["ac1", "ac2", "aa", "ac3", "sl", "nb", "lr", "pp", "moa", "nx", "ff"] {
+    let all = ["ac1", "pp", "moa", "ac2", "aa", "ac3", "sl", "nx", "nb", "ff", "lr"];
+    for gid in all {
         let entry = titles.iter().find(|t| t["id"] == gid).unwrap();
-        assert!(entry["cover_url"]
-            .as_str()
-            .unwrap()
-            .starts_with(&format!("/api/cover/{gid}")));
+        assert!(entry["cover_url"].as_str().is_some(), "{gid}");
+        assert!(entry["music_url"].as_str().is_some(), "{gid}");
+        // All 11 embedded preview tracks are Ogg.
+        assert!(api::music_bytes(&launcher, gid).unwrap().starts_with(b"OggS"), "{gid}");
     }
 
-    // Override cover in data_dir/covers wins
-    let (status, head, img) = http_request(port, "GET", "/api/cover/ac2", &[], &[]);
-    assert_eq!(status, 200);
-    assert_eq!(header_from_raw(&head, "Content-Type").as_deref(), Some("image/png"));
-    assert_eq!(img, b"\x89PNG\r\n\x1a\nFAKEPNG");
-
-    // Embedded cover fallback serves real WebP bytes (ac2 has the override above)
-    for gid in ["ac1", "pp", "moa", "aa", "ac3", "sl", "nx", "nb", "ff", "lr"] {
-        let (status, head, img) = http_request(port, "GET", &format!("/api/cover/{gid}"), &[], &[]);
-        assert_eq!(status, 200, "{gid}");
-        assert_eq!(header_from_raw(&head, "Content-Type").as_deref(), Some("image/webp"), "{gid}");
+    // Override cover in data_dir/covers wins; the rest are the bundled WebP covers.
+    assert_eq!(api::cover_bytes(&launcher, "ac2").unwrap(), b"\x89PNG\r\n\x1a\nFAKEPNG");
+    for gid in all.iter().filter(|g| **g != "ac2") {
+        let img = api::cover_bytes(&launcher, gid).unwrap();
         assert!(img.starts_with(b"RIFF") && &img[8..12] == b"WEBP", "{gid}");
     }
 
-    // All 11 embedded preview tracks serve OggS
-    for gid in ["ac1", "pp", "moa", "ac2", "aa", "ac3", "sl", "nx", "nb", "ff", "lr"] {
-        let entry = titles.iter().find(|t| t["id"] == gid).unwrap();
-        assert!(entry["music_url"]
-            .as_str()
-            .unwrap()
-            .starts_with(&format!("/api/music/{gid}")));
-        let (status, head, ogg) = http_request(port, "GET", &format!("/api/music/{gid}"), &[], &[]);
-        assert_eq!(status, 200, "{gid}");
-        assert_eq!(header_from_raw(&head, "Content-Type").as_deref(), Some("audio/ogg"));
-        assert!(ogg.starts_with(b"OggS"), "{gid}");
-    }
-
-    // Custom music override takes precedence
+    // Custom music override takes precedence.
     fs::write(launcher.music_dir.join("ac2.ogg"), b"OggS-CUSTOM-AC2").unwrap();
-    let (status, _, ac2_ogg) = http_request(port, "GET", "/api/music/ac2", &[], &[]);
-    assert_eq!(status, 200);
-    assert_eq!(ac2_ogg, b"OggS-CUSTOM-AC2");
-
-    let (status, _, _) = http_request(port, "GET", "/api/music/nonexistent", &[], &[]);
-    assert_eq!(status, 404);
-
-    server.shutdown();
-    let _ = handle.join();
+    assert_eq!(api::music_bytes(&launcher, "ac2").unwrap(), b"OggS-CUSTOM-AC2");
+    assert!(api::music_bytes(&launcher, "nonexistent").is_none());
 }
 
 #[test]
@@ -882,7 +743,7 @@ fn test_initial_window_size_aspect_ratios() {
 }
 
 #[test]
-fn test_play_game_api_launches_detached_and_closes_server() {
+fn test_play_game_api_launches_detached() {
     let tmp = TempDir::new("play");
     let launcher = NestLauncher::new(Some(tmp.path().to_path_buf())).unwrap();
     let bin_dir = launcher.game_bin_dir("aa");
@@ -911,31 +772,9 @@ fn test_play_game_api_launches_detached_and_closes_server() {
     };
     launcher.seed_verified_disc_for_test("aa", &disc_path, verified);
 
-    let server = NestServer::bind(launcher.clone(), 0).unwrap();
-    let handle = server.spawn();
-    let port = server.port;
-    let tok = server.token.clone();
-
-    let (status, _, body) = http_request(
-        port,
-        "POST",
-        "/api/game/play",
-        &[
-            ("X-Affogato-Token", &tok),
-            ("Content-Type", "application/json"),
-        ],
-        br#"{"game":"aa"}"#,
-    );
-    assert_eq!(status, 200, "{}", String::from_utf8_lossy(&body));
-    let data: Value = serde_json::from_slice(&body).unwrap();
+    let data = api::dispatch(&launcher, "game/play", &json!({"game": "aa"})).unwrap();
     assert_eq!(data["ok"], true);
     assert_eq!(data["closing"], true);
-    // The server sets exit just after it sends the response.
-    let deadline = Instant::now() + Duration::from_secs(2);
-    while !server.exit.load(Ordering::SeqCst) && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    assert!(server.exit.load(Ordering::SeqCst));
 
     let deadline = Instant::now() + Duration::from_secs(2);
     while !marker.exists() && Instant::now() < deadline {
@@ -946,8 +785,6 @@ fn test_play_game_api_launches_detached_and_closes_server() {
     assert!(contents.contains("--game"), "{contents}");
     assert!(contents.contains("--data"), "{contents}");
     assert!(contents.contains("NO_L=1 RECOMP=1 APPDIR="), "{contents}");
-
-    let _ = handle.join();
 }
 
 #[test]
