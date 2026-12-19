@@ -9,7 +9,7 @@ pub mod screens;
 pub mod textures;
 pub mod theme;
 
-use crate::api;
+use crate::{api, assets};
 use crate::launcher::NestLauncher;
 use audio::{Audio, Sfx};
 use eframe::egui::{self, Pos2, Rect, Vec2};
@@ -135,6 +135,9 @@ pub struct NestApp {
     pub fullscreen: bool,
     pub screen_changed: Instant,
     last_refresh: Instant,
+    /// Bumped by every synchronous refresh; a background refresh started earlier is dropped.
+    state_gen: u64,
+    bg_state: Option<Receiver<(u64, Value)>>,
     jobs: HashMap<u64, Callback>,
     job_tx: Sender<(u64, Result<Value, String>)>,
     job_rx: Receiver<(u64, Result<Value, String>)>,
@@ -177,6 +180,8 @@ impl NestApp {
             fullscreen: opts.fullscreen,
             screen_changed: Instant::now(),
             last_refresh: Instant::now(),
+            state_gen: 0,
+            bg_state: None,
             jobs: HashMap::new(),
             job_tx,
             job_rx,
@@ -211,7 +216,12 @@ impl NestApp {
     }
 
     pub fn refresh(&mut self) {
-        self.s = self.l.state();
+        self.state_gen += 1;
+        self.set_state(self.l.state());
+    }
+
+    fn set_state(&mut self, s: Value) {
+        self.s = s;
         self.last_refresh = Instant::now();
         let n = self.titles().len();
         if n > 0 && self.sel_idx >= n {
@@ -223,6 +233,7 @@ impl NestApp {
         self.titles().iter().any(|t| t["download"]["busy"] == true || t["running"] == true)
             || self.s["nest_update"]["busy"] == true
             || self.s["scan"]["busy"] == true
+            || self.titles().iter().any(|t| t["disc"]["status"] == "checking")
     }
 
     // ------------------------------------------------------------------ backend calls
@@ -419,8 +430,12 @@ impl NestApp {
         self.audio.want_music(want.as_deref());
         let (l, titles) = (Arc::clone(&self.l), self.titles().to_vec());
         self.audio.tick(|url| {
-            let t = titles.iter().find(|t| t["music_url"] == url)?;
-            api::music_bytes(&l, t["id"].as_str()?)
+            // The user's file first, then the bundled track in case theirs won't decode.
+            let Some(gid) = titles.iter().find(|t| t["music_url"] == url).and_then(|t| t["id"].as_str()) else {
+                return Vec::new();
+            };
+            let user = l.find_music_file(gid).and_then(|p| std::fs::read(p).ok());
+            user.into_iter().chain(assets::bundled_music(gid).map(|(b, _)| b.to_vec())).collect()
         });
     }
 
@@ -445,14 +460,36 @@ impl eframe::App for NestApp {
         let ctx = ui.ctx().clone();
         self.drain_jobs();
         let every = if self.busy() { Duration::from_millis(500) } else { Duration::from_millis(1500) };
-        if self.last_refresh.elapsed() >= every {
-            self.refresh();
+        // Periodic refreshes run off the UI thread (state() stats files and folders); paused
+        // while minimized unless something is in progress.
+        let minimized = ctx.input(|i| i.viewport().minimized == Some(true));
+        if let Some(rx) = &self.bg_state {
+            match rx.try_recv() {
+                Ok((gen, s)) => {
+                    self.bg_state = None;
+                    if gen == self.state_gen {
+                        self.set_state(s);
+                    }
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => self.bg_state = None,
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            }
+        } else if self.last_refresh.elapsed() >= every && (!minimized || self.busy()) {
+            let (tx, rx) = channel();
+            let (l, gen, c2) = (Arc::clone(&self.l), self.state_gen, ctx.clone());
+            thread::spawn(move || {
+                let _ = tx.send((gen, l.state()));
+                c2.request_repaint();
+            });
+            self.bg_state = Some(rx);
         }
         self.update_toasts_for_self_update();
 
         // Pointer use switches prompts back to mouse/keyboard style, like the old click handler.
         if ctx.input(|i| i.pointer.any_pressed()) {
             self.input.kind = input::InputKind::Keyboard;
+            // Clicking anywhere leaves the controller top-menu focus (the Menu hint reopens it).
+            self.top_focus = None;
             if screens::boot::active(self) {
                 screens::boot::skip(self);
             }
@@ -501,8 +538,16 @@ impl eframe::App for NestApp {
         let animating = self.audio.is_animating()
             || self.toast.as_ref().is_some_and(|t| t.until + Duration::from_millis(300) > Instant::now())
             || self.screen_changed.elapsed() < Duration::from_millis(400)
-            || self.input.has_gamepad();
-        ctx.request_repaint_after(if animating { Duration::from_millis(16) } else { Duration::from_millis(500) });
+            || self.input.any_held();
+        // Pads aren't window events, so poll them while focused; idle otherwise.
+        let pad_poll = self.input.has_gamepad() && ctx.input(|i| i.focused);
+        ctx.request_repaint_after(Duration::from_millis(if animating {
+            16
+        } else if pad_poll {
+            50
+        } else {
+            500
+        }));
     }
 }
 

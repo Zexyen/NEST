@@ -550,3 +550,19 @@ pub fn local_hm() -> (u32, u32) {
         (st.hour as u32, st.minute as u32)
     }
 }
+
+/// Show a fatal error where the user can see it: the Windows build has no console.
+pub fn show_error(msg: &str) {
+    eprintln!("NEST error: {msg}");
+    #[cfg(windows)]
+    {
+        #[link(name = "user32")]
+        extern "system" {
+            fn MessageBoxW(hwnd: *mut std::ffi::c_void, text: *const u16, caption: *const u16, flags: u32) -> i32;
+        }
+        let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+        let (text, caption) = (wide(msg), wide("NEST"));
+        // MB_ICONERROR
+        unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), caption.as_ptr(), 0x10) };
+    }
+}

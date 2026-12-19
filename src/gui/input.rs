@@ -95,11 +95,25 @@ impl Input {
         self.gilrs.as_ref().is_some_and(|g| g.gamepads().next().is_some())
     }
 
+    /// A pad button or direction is down (auto-repeat needs frequent polling).
+    pub fn any_held(&self) -> bool {
+        !self.held.is_empty()
+    }
+
     /// Collect this frame's actions. Keyboard is skipped while a text field has focus or
-    /// `capture_keys` is set (key binding), so screens can read raw keys themselves.
+    /// `capture_keys` is set (key binding), so screens can read raw keys themselves. Pads only
+    /// act while the window has focus (gilrs sees them globally).
     pub fn poll(&mut self, ctx: &egui::Context, capture_keys: bool) -> Vec<Nav> {
         let mut out = Vec::new();
         if !capture_keys && !ctx.text_edit_focused() {
+            // These keys are NEST's: keep egui's own Tab/arrow focus traversal from moving the
+            // keyboard into a widget (it would land in a text field and swallow navigation).
+            ctx.memory_mut(|m| {
+                m.move_focus(egui::FocusDirection::None);
+                if let Some(id) = m.focused() {
+                    m.surrender_focus(id);
+                }
+            });
             let map: &[(Key, Nav)] = &[
                 (Key::ArrowUp, Nav::Up),
                 (Key::ArrowDown, Nav::Down),
@@ -134,11 +148,14 @@ impl Input {
                 self.kind = InputKind::Keyboard;
             }
         }
-        self.poll_pads(&mut out);
+        let focused = ctx.input(|i| i.focused);
+        self.poll_pads(&mut out, focused);
         out
     }
 
-    fn poll_pads(&mut self, out: &mut Vec<Nav>) {
+    /// With `emit` false, presses are still tracked (so a button held across a focus change
+    /// doesn't fire on refocus) but produce no actions.
+    fn poll_pads(&mut self, out: &mut Vec<Nav>, emit: bool) {
         let Some(g) = self.gilrs.as_mut() else { return };
         while g.next_event().is_some() {}
         let now = Instant::now();
@@ -158,14 +175,18 @@ impl Input {
                 let dir = matches!(act, Nav::Up | Nav::Down | Nav::Left | Nav::Right);
                 match (on, self.held.get(&key).copied()) {
                     (true, None) => {
-                        self.kind = InputKind::Gamepad;
-                        self.pad_style = Some(detect_style(pad.name(), pad.vendor_id()));
                         self.held.insert(key, now + Duration::from_millis(380));
-                        out.push(*act);
+                        if emit {
+                            self.kind = InputKind::Gamepad;
+                            self.pad_style = Some(detect_style(pad.name(), pad.vendor_id()));
+                            out.push(*act);
+                        }
                     }
                     (true, Some(next)) if dir && now >= next => {
                         self.held.insert(key, now + Duration::from_millis(115));
-                        out.push(*act);
+                        if emit {
+                            out.push(*act);
+                        }
                     }
                     (false, Some(_)) => {
                         self.held.remove(&key);

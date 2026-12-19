@@ -18,7 +18,12 @@ pub struct Textures {
 }
 
 fn decode(bytes: &[u8]) -> Option<ColorImage> {
-    let img = image::load_from_memory(bytes).ok()?.to_rgba8();
+    let mut img = image::load_from_memory(bytes).ok()?;
+    // A huge user cover would cost a large GPU texture for no visible gain.
+    if img.width().max(img.height()) > 2048 {
+        img = img.thumbnail(2048, 2048);
+    }
+    let img = img.to_rgba8();
     let size = [img.width() as usize, img.height() as usize];
     Some(ColorImage::from_rgba_unmultiplied(size, img.as_raw()))
 }

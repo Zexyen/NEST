@@ -30,7 +30,7 @@ Bump `version` in `Cargo.toml`, commit, then push a matching tag (`git tag v0.2.
 
 ### Building from source
 
-Requires **Rust 1.80+** (`cargo`).
+Requires **Rust 1.95+** (`cargo`). The Linux binary needs `libasound2` and `libudev1` at runtime (already present on most desktops).
 
 ```bash
 cargo build --release   # Linux needs the ALSA and udev headers: libasound2-dev libudev-dev

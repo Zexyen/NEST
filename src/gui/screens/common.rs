@@ -420,8 +420,14 @@ pub fn text_field(ui: &mut Ui, rect: Rect, buf: &mut String, hint: &str, id: &st
         .font(theme::font(Face::Raj600, 15.0))
         .text_color(theme::TXT)
         .frame(egui::Frame::NONE)
-        .desired_width(rect.width() - 24.0);
+        .desired_width(rect.width() - 24.0)
+        // Keep focus through Escape (egui drops it before NEST sees the key, which then read
+        // as Back); Escape only leaves the field, as in the old UI.
+        .event_filter(egui::EventFilter { escape: true, horizontal_arrows: true, vertical_arrows: true, ..Default::default() });
     let r = child.add(te);
+    if r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        r.surrender_focus();
+    }
     let focused = r.has_focus();
     p.rect_stroke(rect, 0.0, Stroke::new(1.0, if focused { acc } else { rgba(95, 168, 255, 0.32) }), StrokeKind::Inside);
     r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))

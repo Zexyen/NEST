@@ -65,6 +65,7 @@ pub fn cover_bytes(l: &NestLauncher, game_id: &str) -> Option<Vec<u8>> {
 }
 
 /// Preview music bytes for a title: the user's override file first, then the bundled track.
+#[cfg(test)]
 pub fn music_bytes(l: &NestLauncher, game_id: &str) -> Option<Vec<u8>> {
     if let Some(path) = l.find_music_file(game_id) {
         return fs::read(path).ok();

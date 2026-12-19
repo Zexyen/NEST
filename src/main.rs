@@ -35,6 +35,12 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<CliArgs, String>
             "--no-update-check" => out.no_update_check = true,
             "--title-screen" => out.title_screen = true,
             "--fullscreen" => out.fullscreen = true,
+            // Flags from the old browser build, which passes them when it self-updates into this one.
+            "--no-window" => {}
+            "--port" => {
+                it.next();
+            }
+            s if s.starts_with("--port=") => {}
             "--data-dir" => {
                 let val = it.next().ok_or_else(|| "--data-dir requires a path".to_string())?;
                 out.data_dir = Some(PathBuf::from(val));
@@ -92,8 +98,9 @@ fn run() -> Result<(), String> {
 }
 
 fn main() {
+    std::panic::set_hook(Box::new(|info| platform::show_error(&info.to_string())));
     if let Err(err) = run() {
-        eprintln!("NEST error: {err}");
+        platform::show_error(&err.to_string());
         std::process::exit(1);
     }
 }

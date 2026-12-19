@@ -98,6 +98,8 @@ pub struct Audio {
     desired: Option<String>,
     desired_since: Instant,
     last_tick: Instant,
+    /// Last key that had no decodable track.
+    failed: Option<String>,
 }
 
 impl Audio {
@@ -114,6 +116,7 @@ impl Audio {
             desired: None,
             desired_since: Instant::now(),
             last_tick: Instant::now(),
+            failed: None,
         }
     }
 
@@ -165,8 +168,9 @@ impl Audio {
         self.level() * 0.55 * if self.ducked { 0.65 } else { 1.0 }
     }
 
-    /// Call once per frame. `load` fetches the bytes for the desired key when a new track starts.
-    pub fn tick(&mut self, load: impl FnOnce(&str) -> Option<Vec<u8>>) {
+    /// Call once per frame. `load` gives candidate bytes for the desired key (tried in order)
+    /// when a new track starts.
+    pub fn tick(&mut self, load: impl FnOnce(&str) -> Vec<Vec<u8>>) {
         let now = Instant::now();
         let dt = (now - self.last_tick).as_secs_f32().min(0.25);
         self.last_tick = now;
@@ -174,21 +178,23 @@ impl Audio {
 
         let want = if self.muted { None } else { self.desired.clone() };
         let current = self.voices.iter().rev().find(|v| v.target > 0.0).map(|v| v.key.clone());
-        if want != current && now - self.desired_since >= SWITCH_DEBOUNCE {
+        if want != current && want != self.failed && now - self.desired_since >= SWITCH_DEBOUNCE {
             let had_voice = current.is_some();
             for v in &mut self.voices {
                 v.target = 0.0;
                 v.rate = 1.0 / CROSSFADE;
             }
             if let Some(key) = want {
-                if let Some(bytes) = load(&key) {
-                    if let Ok(dec) = Decoder::new_looped(Cursor::new(bytes)) {
+                match load(&key).into_iter().find_map(|b| Decoder::new_looped(Cursor::new(b)).ok()) {
+                    Some(dec) => {
                         let player = Player::connect_new(sink.mixer());
                         player.set_volume(0.0);
                         player.append(dec);
                         let fade = if had_voice { CROSSFADE } else { 0.15 };
                         self.voices.push(Voice { key, player, gain: 0.0, target: 1.0, rate: 1.0 / fade });
                     }
+                    // Don't re-read and re-decode a bad track every frame.
+                    None => self.failed = Some(key),
                 }
             }
         }

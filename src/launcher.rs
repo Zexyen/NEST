@@ -9,7 +9,7 @@ use crate::releases::{self, ReleaseInfo};
 use flate2::read::GzDecoder;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -56,6 +56,8 @@ type DiscCacheKey = (String, String, u64, u128);
 struct Inner {
     config: Value,
     disc_cache: HashMap<DiscCacheKey, DiscCheck>,
+    /// Disc images being verified in the background for `state()`.
+    disc_checking: HashSet<DiscCacheKey>,
     game_procs: HashMap<String, Child>,
     textures: HashMap<String, TextureCacheEntry>,
     scan_status: ScanStatus,
@@ -158,6 +160,7 @@ impl NestLauncher {
             inner: Mutex::new(Inner {
                 config,
                 disc_cache: HashMap::new(),
+                disc_checking: HashSet::new(),
                 game_procs: HashMap::new(),
                 textures: HashMap::new(),
                 scan_status: ScanStatus {
@@ -470,7 +473,19 @@ impl NestLauncher {
         inner.disc_cache.insert(key, info);
     }
 
+    fn disc_key(game_id: &str, path: &Path) -> Option<DiscCacheKey> {
+        let meta = fs::metadata(path).ok()?;
+        Some((game_id.to_string(), path.to_string_lossy().into_owned(), meta.len(), platform::file_mtime_ns(path)))
+    }
+
+    /// Verify (or recall) the game's disc image. This can hash a whole ELF off the disc.
     pub fn game_disc(&self, game_id: &str) -> Result<DiscCheck, ApiError> {
+        self.disc_for(game_id, None)
+    }
+
+    /// With `background`, a cache miss starts the check on another thread and returns a
+    /// "checking" placeholder, so `state()` never blocks the UI on disc I/O.
+    fn disc_for(&self, game_id: &str, background: Option<&Arc<Self>>) -> Result<DiscCheck, ApiError> {
         let title = self.require_title(Some(game_id))?;
         let (path_opt, key_opt) = {
             let inner = self.inner.lock().unwrap();
@@ -493,15 +508,7 @@ impl NestLauncher {
                     std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")).join(pb)
                 }
             });
-            let key = p.as_ref().and_then(|pb| {
-                let meta = fs::metadata(pb).ok()?;
-                Some((
-                    game_id.to_string(),
-                    pb.to_string_lossy().into_owned(),
-                    meta.len(),
-                    platform::file_mtime_ns(pb),
-                ))
-            });
+            let key = p.as_ref().and_then(|pb| Self::disc_key(game_id, pb));
             if let Some(ref k) = key {
                 if let Some(cached) = inner.disc_cache.get(k) {
                     return Ok(cached.clone());
@@ -518,6 +525,29 @@ impl NestLauncher {
             .and_then(Value::as_array)
             .map(|a| a.iter().filter_map(Value::as_str).map(String::from).collect())
             .unwrap_or_default();
+
+        if let (Some(me), Some(k), Some(path)) = (background, key_opt.clone(), path_opt.clone()) {
+            let shown = path.to_string_lossy().into_owned();
+            if me.inner.lock().unwrap().disc_checking.insert(k.clone()) {
+                let me = Arc::clone(me);
+                let (plat, exec, sha) = (plat.to_string(), exec.map(String::from), sha.map(String::from));
+                thread::spawn(move || {
+                    let info = disc::check_disc(Some(path.as_path()), &plat, exec.as_deref(), sha.as_deref(), &alts);
+                    let mut inner = me.inner.lock().unwrap();
+                    inner.disc_checking.remove(&k);
+                    inner.disc_cache.insert(k, info);
+                });
+            }
+            return Ok(DiscCheck {
+                path: Some(shown),
+                status: "checking".into(),
+                size: None,
+                boot: None,
+                region: None,
+                sha256: None,
+                message: "Checking disc image...".into(),
+            });
+        }
 
         let info = disc::check_disc(path_opt.as_deref(), plat, exec, sha, &alts);
         if let Some(k) = key_opt {
@@ -1674,6 +1704,9 @@ impl NestLauncher {
                 Self::ensure_game_cfg(&mut inner.config, tid)
                     .insert("disc_path".into(), json!(pstr));
                 inner.disc_cache.retain(|k, _| k.0 != tid);
+                if let Some(k) = Self::disc_key(tid, path) {
+                    inner.disc_cache.insert(k, checked.clone());
+                }
                 let _ = self.save_config(&inner.config);
                 if title.get("release").is_some_and(|v| !v.is_null()) {
                     let ini_path = self.game_settings_path(tid);
@@ -1948,7 +1981,7 @@ impl NestLauncher {
 
     pub fn title_state(self: &Arc<Self>, title: &Value) -> Value {
         let tid = title.get("id").and_then(Value::as_str).unwrap_or("");
-        let disc_info = self.game_disc(tid).unwrap();
+        let disc_info = self.disc_for(tid, Some(self)).unwrap();
         let cover_file = self.find_cover_file(tid);
         let cover_url = if let Some(ref p) = cover_file {
             Some(format!("/api/cover/{tid}?t={}", platform::file_mtime_secs(p)))
