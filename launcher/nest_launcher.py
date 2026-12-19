@@ -1404,7 +1404,7 @@ class NestLauncher:
                     continue
                 candidates.append(full)
 
-        matched = []
+        matched_by_id: dict[str, dict] = {}
         for path in candidates:
             try:
                 inspected = disc_mod.inspect_disc(path)
@@ -1437,7 +1437,9 @@ class NestLauncher:
                         values = read_settings(ini_path)
                         values["disc"] = path
                         write_settings(ini_path, values)
-                matched.append({"game": tid, "name": title["name"], "boot": boot, "path": path})
+                matched_by_id[tid] = {"game": tid, "name": title["name"], "boot": boot, "path": path}
+
+        matched = list(matched_by_id.values())
 
         with self.lock:
             self.scan_status = {
@@ -1982,7 +1984,8 @@ def main(argv=None) -> int:
     server = make_server(launcher, args.port)
     suffix = "#title" if args.title_screen else ""
     url = f"http://127.0.0.1:{server.server_address[1]}/{suffix}"
-    print(f"NEST Launcher: {url}", flush=True)
+    if sys.stdout is not None:
+        print(f"NEST Launcher: {url}", flush=True)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     browser = None if args.no_window else find_browser()
 
