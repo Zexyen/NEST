@@ -76,7 +76,7 @@ pub fn show(app: &mut NestApp, ui: &mut Ui, stage: &Stage) {
     }
     for (label, a) in tools {
         let w = common::smbtn_width(&p, label, 12.0, 14.0);
-        if smbtn(ui, stage.r(x, y, w, 36.0), label, false, acc) {
+        if common::smbtn(ui, stage.r(x, y, w, 36.0), label, false, acc, true) {
             act = Some(a);
         }
         x += w + 10.0;
@@ -367,23 +367,6 @@ fn soft_rect(p: &Painter, r: Rect, blur: f32, color: Color32) {
     }
 }
 
-/// `.smbtn`. `accent` is `.smbtn.accent`. Returns true on click.
-fn smbtn(ui: &mut Ui, r: Rect, label: &str, accent: bool, acc: Color32) -> bool {
-    let resp = common::hit(ui, r, ("mis-smbtn", label, r.min.x as i32, r.min.y as i32));
-    let (bg, border, col) = if accent {
-        (acc, acc, hex(0x02050c))
-    } else if resp.hovered() {
-        (alpha(acc, 0.28), acc, Color32::WHITE)
-    } else {
-        (rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.18), hex(0xdce8f8))
-    };
-    let p = ui.painter();
-    p.rect_filled(r, 0.0, bg);
-    p.rect_stroke(r, 0.0, Stroke::new(1.0, border), egui::StrokeKind::Inside);
-    draw::text(p, r.center(), Align2::CENTER_CENTER, label, Face::Orb700, 12.0, col, 0.14);
-    resp.clicked()
-}
-
 /// Round soft shadow (the patch's `drop-shadow`).
 fn soft_circle(p: &Painter, c: Pos2, r: f32, blur: f32, color: Color32) {
     for i in (1..=8).rev() {
@@ -581,13 +564,13 @@ fn brief(app: &mut NestApp, ui: &mut Ui, p: &Painter, stage: &Stage, t: &Value, 
     let browse = Rect::from_min_size(Pos2::new(in1.1 - bw, py), Vec2::new(bw, 36.0));
     let check = Rect::from_min_size(Pos2::new(browse.min.x - 8.0 - cw, py), Vec2::new(cw, 36.0));
     let field = Rect::from_min_max(Pos2::new(in1.0, py), Pos2::new(check.min.x - 8.0, py + 36.0));
-    if common::text_field(ui, field, &mut app.st.mis.disc_buf, "Path to .iso, .chd, or .cue disc image", "mis-disc") {
+    if common::text_field(ui, field, &mut app.st.mis.disc_buf, "Path to .iso, .chd, or .cue disc image", "mis-disc", acc) {
         *act = Some(Act::DiscCheck);
     }
-    if smbtn(ui, check, "CHECK", false, acc) {
+    if common::smbtn(ui, check, "CHECK", false, acc, true) {
         *act = Some(Act::DiscCheck);
     }
-    if smbtn(ui, browse, "BROWSE", true, acc) {
+    if common::smbtn(ui, browse, "BROWSE", true, acc, true) {
         *act = Some(Act::DiscBrowse);
     }
     p.galley(Pos2::new(in1.0, py + 36.0 + 8.0), msg, Color32::WHITE);
@@ -611,7 +594,7 @@ fn brief(app: &mut NestApp, ui: &mut Ui, p: &Painter, stage: &Stage, t: &Value, 
     }
     py += 12.0;
     for (i, fx, fy, w) in strip {
-        if smbtn(ui, Rect::from_min_size(Pos2::new(fx, py + fy), Vec2::new(w, 36.0)), folders[i].0, false, acc) {
+        if common::smbtn(ui, Rect::from_min_size(Pos2::new(fx, py + fy), Vec2::new(w, 36.0)), folders[i].0, false, acc, true) {
             *act = Some(folders[i].1);
         }
     }
@@ -703,28 +686,16 @@ fn cta(ui: &mut Ui, p: &Painter, r: Rect, label: &str, look: Look, size: f32, k:
     let resp = (!matches!(look, Look::Dis | Look::GhostDis)).then(|| common::hit(ui, r, ("mis-cta", label)));
     let hot = resp.as_ref().is_some_and(|r| r.hovered());
     let clicked = resp.is_some_and(|r| r.clicked());
-    let pts = vec![
-        r.left_top(),
-        Pos2::new(r.right() - 16.0, r.top()),
-        Pos2::new(r.right(), r.top() + 16.0),
-        r.right_bottom(),
-        Pos2::new(r.left() + 16.0, r.bottom()),
-        Pos2::new(r.left(), r.bottom() - 16.0),
-    ];
     let (bg, col) = match look {
         Look::Solid(c) => (if hot { common::brighten(c, 1.12) } else { c }, hex(0x02050c)),
         Look::Dis | Look::GhostDis => (rgba(255, 255, 255, 0.08), hex(0x7f93b0)),
         Look::Ghost => (rgba(255, 255, 255, if hot { 0.13 } else { 0.06 }), if hot { Color32::WHITE } else { hex(0xdfe9f6) }),
     };
-    draw::poly(p, pts, bg, Stroke::NONE);
+    draw::poly(p, draw::slanted(r, 16.0), bg, Stroke::NONE);
     if matches!(look, Look::Ghost | Look::GhostDis) {
         // The outline is clipped away along the cut corners.
         let o = Stroke::new(1.0, if hot { acc } else { rgba(255, 255, 255, 0.18) });
-        let q = r.shrink(0.5);
-        p.line_segment([q.left_top(), Pos2::new(q.right() - 16.0, q.top())], o);
-        p.line_segment([Pos2::new(q.right(), q.top() + 16.0), q.right_bottom()], o);
-        p.line_segment([q.right_bottom(), Pos2::new(q.left() + 16.0, q.bottom())], o);
-        p.line_segment([Pos2::new(q.left(), q.bottom() - 16.0), q.left_top()], o);
+        draw::slanted_outline(p, r, 16.0, o);
         draw::text(p, r.center(), Align2::CENTER_CENTER, label, Face::Orb900, size, col, 0.2);
         return clicked;
     }

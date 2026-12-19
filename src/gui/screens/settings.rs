@@ -8,7 +8,7 @@ use crate::gui::draw::{self, Btn};
 use crate::gui::input::Nav;
 use crate::gui::theme::{self, alpha, font, hex, rgba, Face};
 use crate::gui::{NestApp, Screen, Stage};
-use eframe::egui::{self, epaint::Mesh, text::LayoutJob, Align2, Color32, Event, Key, Painter, Pos2, Rect, Shape, Stroke, TextFormat, Ui, UiBuilder, Vec2};
+use eframe::egui::{self, text::LayoutJob, Align2, Color32, Event, Key, Painter, Pos2, Rect, Stroke, TextFormat, Ui, UiBuilder, Vec2};
 use serde_json::{json, Value};
 use std::time::Instant;
 
@@ -173,72 +173,6 @@ fn scan_folder(app: &mut NestApp) {
 
 // ---------------------------------------------------------------- painting helpers
 
-/// `.subbg` + `.subgrid`: accent-tinted radial glow over navy, with a faint 44px grid.
-fn background(p: &Painter, stage: &Stage, acc: Color32) {
-    let r = stage.rect;
-    let outer = hex(0x030711);
-    p.rect_filled(r, 0.0, outer);
-    let inner = common::lerp_color(hex(0x071528), acc, 0.18);
-    let c = stage.at(stage.w * 0.72, stage.h * 0.28);
-    let (rx, ry) = (stage.w * 0.8, stage.h * 0.6);
-    const RINGS: usize = 24;
-    const SEGS: usize = 72;
-    let mut mesh = Mesh::default();
-    mesh.colored_vertex(c, inner);
-    for ring in 1..=RINGS {
-        let t = ring as f32 / RINGS as f32;
-        let col = common::lerp_color(inner, outer, t);
-        for k in 0..SEGS {
-            let a = k as f32 / SEGS as f32 * std::f32::consts::TAU;
-            mesh.colored_vertex(c + Vec2::new(a.cos() * rx * 0.72 * t, a.sin() * ry * 0.72 * t), col);
-        }
-    }
-    let seg = SEGS as u32;
-    for k in 0..seg {
-        mesh.add_triangle(0, 1 + k, 1 + (k + 1) % seg);
-    }
-    for ring in 1..RINGS as u32 {
-        let (a0, b0) = (1 + (ring - 1) * seg, 1 + ring * seg);
-        for k in 0..seg {
-            let k1 = (k + 1) % seg;
-            mesh.add_triangle(a0 + k, b0 + k, b0 + k1);
-            mesh.add_triangle(a0 + k, b0 + k1, a0 + k1);
-        }
-    }
-    p.add(Shape::mesh(mesh));
-    let line = rgba(63, 180, 255, 0.04);
-    let mut x = 0.0;
-    while x < stage.w {
-        p.rect_filled(stage.r(x, 0.0, 1.0, stage.h), 0.0, line);
-        x += 44.0;
-    }
-    let mut y = 0.0;
-    while y < stage.h {
-        p.rect_filled(stage.r(0.0, y, stage.w, 1.0), 0.0, line);
-        y += 44.0;
-    }
-}
-
-/// `.panel`: translucent navy box, accent-tinted border and the top-left corner bracket.
-fn panel(p: &Painter, rect: Rect, acc: Color32) {
-    p.rect_filled(rect, 0.0, rgba(6, 14, 28, 0.76));
-    // color-mix(in srgb, acc 28%, rgba(255,255,255,.1)), premultiplied like CSS.
-    let a = 0.28 + 0.72 * 0.1;
-    let mix = |c: u8| ((c as f32 * 0.28 + 255.0 * 0.072) / a).round() as u8;
-    let border = Color32::from_rgba_unmultiplied(mix(acc.r()), mix(acc.g()), mix(acc.b()), (a * 255.0) as u8);
-    p.rect_stroke(rect, 0.0, Stroke::new(1.0, border), egui::StrokeKind::Inside);
-    p.rect_filled(Rect::from_min_size(rect.min - Vec2::splat(1.0), Vec2::new(16.0, 2.0)), 0.0, acc);
-    p.rect_filled(Rect::from_min_size(rect.min - Vec2::splat(1.0), Vec2::new(2.0, 16.0)), 0.0, acc);
-}
-
-/// `.panel h4`: label on the left, `<span>` on the right. `y` is the line's top.
-fn h4(p: &Painter, left: f32, right: f32, y: f32, label: &str, side: &str) {
-    let cy = y + 7.5;
-    let col = hex(0x8bb4e2);
-    draw::text(p, Pos2::new(left, cy), Align2::LEFT_CENTER, label, Face::Orb700, 12.0, col, 0.26);
-    draw::text(p, Pos2::new(right, cy), Align2::RIGHT_CENTER, &side.to_uppercase(), Face::Orb700, 12.0, col, 0.26);
-}
-
 /// Wrapped text with a CSS `line-height` (`lh` × size).
 fn para(p: &Painter, text: &str, face: Face, size: f32, lh: f32, color: Color32, width: f32) -> std::sync::Arc<egui::Galley> {
     let mut job = LayoutJob::default();
@@ -263,32 +197,12 @@ fn ellipsize(p: &Painter, text: &str, face: Face, size: f32, spacing: f32, max_w
     "…".into()
 }
 
-/// `.smbtn`. Local stand-in for `common::smbtn`, whose `alpha(bg, o)` turns the translucent
-/// idle fill opaque white.
-fn smbtn(ui: &mut Ui, rect: Rect, label: &str, accent: bool, acc: Color32, enabled: bool) -> bool {
-    let r = if enabled { common::hit(ui, rect, ("set-smbtn", label)) } else { ui.interact(rect, ui.scope_id().with(("set-smbtn-d", label)), egui::Sense::hover()) };
-    let o = if enabled { 1.0 } else { 0.4 };
-    let (bg, border, col) = if accent {
-        (acc, acc, hex(0x02050c))
-    } else if enabled && r.hovered() {
-        (alpha(acc, 0.28), acc, Color32::WHITE)
-    } else {
-        (rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.18), hex(0xdce8f8))
-    };
-    let fade = |c: Color32| c.gamma_multiply(o);
-    let p = ui.painter();
-    p.rect_filled(rect, 0.0, fade(bg));
-    p.rect_stroke(rect, 0.0, Stroke::new(1.0, fade(border)), egui::StrokeKind::Inside);
-    draw::text(p, rect.center(), Align2::CENTER_CENTER, label, Face::Orb700, 12.0, fade(col), 0.14);
-    enabled && r.clicked()
-}
-
 // ---------------------------------------------------------------- screen
 
 pub fn show(app: &mut NestApp, ui: &mut Ui, stage: &Stage) {
     let acc = common::acc_of(&common::scope_title(app));
     let p = ui.painter().clone();
-    background(&p, stage, acc);
+    common::sub_bg(&p, stage.rect, acc);
     chrome::topbar(app, ui, stage, acc);
     common::scope_bar(app, ui, stage, acc);
 
@@ -324,7 +238,7 @@ pub fn show(app: &mut NestApp, ui: &mut Ui, stage: &Stage) {
 /// `.set-main`: tab strip, rows and footer.
 fn main_panel(app: &mut NestApp, ui: &mut Ui, rect: Rect, acc: Color32, rows: &[Value]) {
     let p = ui.painter().clone();
-    panel(&p, rect, acc);
+    common::panel(&p, rect, acc);
     let inner = rect.shrink2(Vec2::new(21.0, 17.0));
     let locked = common::setting_locked(app);
     let vals = common::active_settings_values(app);
@@ -372,14 +286,14 @@ fn main_panel(app: &mut NestApp, ui: &mut Ui, rect: Rect, acc: Color32, rows: &[
     draw::text(&p, Pos2::new(inner.left(), fy), Align2::LEFT_CENTER, note, Face::Raj600, 14.0, theme::DIM, 0.08);
     let tab_w = common::smbtn_width(&p, "RESET TAB", 12.0, 14.0);
     let tab_r = Rect::from_min_size(Pos2::new(inner.right() - tab_w, fy - 18.0), Vec2::new(tab_w, 36.0));
-    if smbtn(ui, tab_r, "RESET TAB", false, acc, !locked) {
+    if common::smbtn(ui, tab_r, "RESET TAB", false, acc, !locked) {
         reset_tab(app);
     }
     let cur_key = rows.get(app.set_row).map(|r| s(&r["key"]).to_string());
     if cur_key.as_ref().is_some_and(|k| vals.get(k).is_some()) {
         let w = common::smbtn_width(&p, "RESET ITEM", 12.0, 14.0);
         let r = Rect::from_min_size(Pos2::new(tab_r.left() - 10.0 - w, tab_r.top()), Vec2::new(w, 36.0));
-        if smbtn(ui, r, "RESET ITEM", false, acc, true) {
+        if common::smbtn(ui, r, "RESET ITEM", false, acc, true) {
             reset_row(app);
         }
     }
@@ -526,10 +440,10 @@ fn side_column(app: &mut NestApp, ui: &mut Ui, rect: Rect, acc: Color32, cur: Op
     let is_path = cur.is_some_and(|r| r["kind"] == "path");
     let h = 17.0 + 15.0 + 10.0 + 25.0 + 8.0 + body.size().y.max(72.0) + if is_path { 48.0 } else { 0.0 } + 12.0 + 124.0 + 17.0;
     let r1 = Rect::from_min_size(rect.min, Vec2::new(rect.width(), h));
-    panel(&p, r1, acc);
+    common::panel(&p, r1, acc);
     let mut y = r1.top() + 17.0;
     let tab_title = tabs(app).get(app.set_tab).map(|t| s(&t["title"]).to_string()).unwrap_or_default();
-    h4(&p, left, right, y, "SETTING INSPECTOR", &tab_title);
+    common::panel_h4(&p, left, right, y, "SETTING INSPECTOR", &tab_title);
     y += 25.0;
     if let Some(r) = cur {
         draw::text(&p, Pos2::new(left, y + 12.5), Align2::LEFT_CENTER, &s(&r["label"]).to_uppercase(), Face::Orb900, 20.0, Color32::WHITE, 0.06);
@@ -549,8 +463,8 @@ fn side_column(app: &mut NestApp, ui: &mut Ui, rect: Rect, acc: Color32, cur: Op
         y += 12.0;
         let save_w = common::smbtn_width(&p, "SAVE", 12.0, 14.0);
         let field = Rect::from_min_size(Pos2::new(left, y), Vec2::new(inner_w - save_w - 8.0, 36.0));
-        common::text_field(ui, field, &mut app.st.settings.path_buf, "Leave empty for automatic detection", "set-path-input");
-        if smbtn(ui, Rect::from_min_size(Pos2::new(right - save_w, y), Vec2::new(save_w, 36.0)), "SAVE", true, acc, true) {
+        common::text_field(ui, field, &mut app.st.settings.path_buf, "Leave empty for automatic detection", "set-path-input", acc);
+        if common::smbtn(ui, Rect::from_min_size(Pos2::new(right - save_w, y), Vec2::new(save_w, 36.0)), "SAVE", true, acc, true) {
             save_path_row(app, &key);
         }
         y += 36.0;
@@ -578,11 +492,11 @@ fn side_column(app: &mut NestApp, ui: &mut Ui, rect: Rect, acc: Color32, cur: Op
     let msg = app.s["scan"]["message"].as_str().filter(|m| !m.is_empty()).map(String::from);
     let h2 = 17.0 + 15.0 + 10.0 + blurb.size().y + 10.0 + 36.0 + if msg.is_some() { 27.0 } else { 0.0 } + 17.0;
     let r2 = Rect::from_min_size(Pos2::new(rect.left(), r1.bottom() + 16.0), Vec2::new(rect.width(), h2));
-    panel(&p, r2, acc);
+    common::panel(&p, r2, acc);
     let mut y = r2.top() + 17.0;
     let sum = &app.s["summary"];
     let verified = format!("{}/{} VERIFIED", value_str(&sum["discs_verified"]), value_str(&sum["total_titles"]));
-    h4(&p, left, right, y, "SHARED DISC FOLDER", &verified);
+    common::panel_h4(&p, left, right, y, "SHARED DISC FOLDER", &verified);
     y += 25.0;
     let bh = blurb.size().y;
     p.galley(Pos2::new(left, y), blurb, Color32::WHITE);
@@ -596,13 +510,13 @@ fn side_column(app: &mut NestApp, ui: &mut Ui, rect: Rect, acc: Color32, cur: Op
     let scan_w = common::smbtn_width(&p, "SCAN", 12.0, 14.0);
     let browse_w = common::smbtn_width(&p, "BROWSE", 12.0, 14.0);
     let field = Rect::from_min_size(Pos2::new(left, y), Vec2::new(inner_w - scan_w - browse_w - 16.0, 36.0));
-    if common::text_field(ui, field, &mut app.st.settings.folder_buf, "e.g. ~/Documents/Games", "set-discfolder") {
+    if common::text_field(ui, field, &mut app.st.settings.folder_buf, "e.g. ~/Documents/Games", "set-discfolder", acc) {
         scan_folder(app);
     }
-    if smbtn(ui, Rect::from_min_size(Pos2::new(field.right() + 8.0, y), Vec2::new(browse_w, 36.0)), "BROWSE", false, acc, true) {
+    if common::smbtn(ui, Rect::from_min_size(Pos2::new(field.right() + 8.0, y), Vec2::new(browse_w, 36.0)), "BROWSE", false, acc, true) {
         browse_folder(app);
     }
-    if smbtn(ui, Rect::from_min_size(Pos2::new(right - scan_w, y), Vec2::new(scan_w, 36.0)), "SCAN", true, acc, true) {
+    if common::smbtn(ui, Rect::from_min_size(Pos2::new(right - scan_w, y), Vec2::new(scan_w, 36.0)), "SCAN", true, acc, true) {
         scan_folder(app);
     }
     if let Some(m) = msg {

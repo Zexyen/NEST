@@ -346,6 +346,7 @@ impl NestLauncher {
         None
     }
 
+    #[cfg(test)]
     pub fn find_game_exe(&self, game_id: &str) -> Option<PathBuf> {
         let inner = self.inner.lock().unwrap();
         self.find_game_exe_with_cfg(&inner.config, game_id)

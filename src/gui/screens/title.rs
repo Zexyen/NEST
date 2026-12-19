@@ -1,7 +1,8 @@
 //! Title (attract) screen (`#s-title` / `renderTitle`): a tilted wall of scrolling covers
 //! behind the NEST PROGRAM emblem, the era chips and a pulsing PRESS START.
 
-use super::boot::{bezier, css_text, css_width, radial};
+use super::boot::{css_text, css_width};
+use crate::gui::draw::{bezier, radial};
 use super::common;
 use crate::gui::draw;
 use crate::gui::theme::{font, hex, parse_hex, rgba, Face};

@@ -66,6 +66,11 @@ impl Textures {
         Some(t)
     }
 
+    /// True while any texture is still decoding.
+    pub fn busy(&self) -> bool {
+        self.slots.values().any(|s| matches!(s, Slot::Loading))
+    }
+
     fn drain(&mut self, ctx: &egui::Context) {
         while let Ok((k, img)) = self.rx.try_recv() {
             let slot = match img {

@@ -74,7 +74,7 @@ pub fn show(app: &mut NestApp, ui: &mut Ui, stage: &Stage) {
     let head = format!("DISC LIBRARY · {} / {} VERIFIED", sum["discs_verified"], sum["total_titles"]);
     draw::text(&p, Pos2::new(x, y + 18.0), Align2::LEFT_CENTER, &head, Face::Orb900, 22.0, theme::TXT, 0.12);
     let cw = common::smbtn_width(&p, "CLOSE (ESC)", 12.0, 14.0);
-    if button(ui, Rect::from_min_size(Pos2::new(right - cw, y), Vec2::new(cw, 36.0)), "CLOSE (ESC)", false, acc, 12.0) {
+    if common::smbtn_sized(ui, Rect::from_min_size(Pos2::new(right - cw, y), Vec2::new(cw, 36.0)), "CLOSE (ESC)", false, acc, true, 12.0) {
         close(app);
     }
     y += 36.0 + GAP;
@@ -86,13 +86,13 @@ pub fn show(app: &mut NestApp, ui: &mut Ui, stage: &Stage) {
     // Folder field + BROWSE + SCAN FOLDER.
     let (brw, scw) = (common::smbtn_width(&p, "BROWSE", 12.0, 14.0), common::smbtn_width(&p, "SCAN FOLDER", 12.0, 14.0));
     let field = Rect::from_min_max(Pos2::new(x, y), Pos2::new(right - brw - scw - 16.0, y + 36.0));
-    if common::text_field(ui, field, &mut app.st.discs.folder, "Path to your disc images folder", "modal-discfolder") {
+    if common::text_field(ui, field, &mut app.st.discs.folder, "Path to your disc images folder", "modal-discfolder", acc) {
         scan_field(app);
     }
-    if button(ui, Rect::from_min_size(Pos2::new(field.max.x + 8.0, y), Vec2::new(brw, 36.0)), "BROWSE", false, acc, 12.0) {
+    if common::smbtn_sized(ui, Rect::from_min_size(Pos2::new(field.max.x + 8.0, y), Vec2::new(brw, 36.0)), "BROWSE", false, acc, true, 12.0) {
         browse_folder(app);
     }
-    if button(ui, Rect::from_min_size(Pos2::new(right - scw, y), Vec2::new(scw, 36.0)), "SCAN FOLDER", true, acc, 12.0) {
+    if common::smbtn_sized(ui, Rect::from_min_size(Pos2::new(right - scw, y), Vec2::new(scw, 36.0)), "SCAN FOLDER", true, acc, true, 12.0) {
         scan_field(app);
     }
     y += 36.0;
@@ -149,7 +149,7 @@ pub fn show(app: &mut NestApp, ui: &mut Ui, stage: &Stage) {
         lx = chip.max.x + 10.0;
 
         let pick = Rect::from_min_size(Pos2::new(r.max.x - 11.0 - pick_w, cy - 14.0), Vec2::new(pick_w, 28.0));
-        if button(&mut gui, pick, "PICK", false, acc, 11.0) {
+        if common::smbtn_sized(&mut gui, pick, "PICK", false, acc, true, 11.0) {
             picked = Some(i);
         }
         let ok = t["disc"]["status"] == "verified";
@@ -168,24 +168,6 @@ pub fn show(app: &mut NestApp, ui: &mut Ui, stage: &Stage) {
     if let Some(i) = chrome::hints(app, ui, stage, &hints) {
         nav(app, [Nav::Select, Nav::Briefing, Nav::Secondary, Nav::Back][i]);
     }
-}
-
-/// `.smbtn`. Local stand-in for `common::smbtn_sized`, whose `alpha(bg, o)` overrides the
-/// translucent fills with opaque ones.
-fn button(ui: &mut Ui, rect: Rect, label: &str, accent: bool, acc: Color32, size: f32) -> bool {
-    let r = common::hit(ui, rect, ("smbtn", label, rect.min.x as i32, rect.min.y as i32));
-    let (bg, border, col) = if accent {
-        (acc, acc, hex(0x02050c))
-    } else if r.hovered() {
-        (alpha(acc, 0.28), acc, Color32::WHITE)
-    } else {
-        (rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.18), hex(0xdce8f8))
-    };
-    let p = ui.painter();
-    p.rect_filled(rect, 0.0, bg);
-    p.rect_stroke(rect, 0.0, Stroke::new(1.0, border), StrokeKind::Inside);
-    draw::text(p, rect.center(), Align2::CENTER_CENTER, label, Face::Orb700, size, col, 0.14);
-    r.clicked()
 }
 
 /// `text-overflow: ellipsis` for a single line of Rajdhani 700 16px.

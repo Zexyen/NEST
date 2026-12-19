@@ -484,7 +484,7 @@ impl eframe::App for NestApp {
             screens::discs::show(self, &mut stage_ui, &stage);
         }
         chrome::toast(self, &stage_ui, &stage);
-        if screens::boot::active(self) {
+        if screens::boot::visible(self) {
             screens::boot::show(self, &mut stage_ui, &stage);
         }
 
@@ -495,7 +495,7 @@ impl eframe::App for NestApp {
             ctx.request_repaint();
         }
         if let Some(mut plan) = self.snapshot.take() {
-            plan.frame(&ctx);
+            plan.frame(&ctx, self.tex.busy());
             self.snapshot = Some(plan);
         }
         let animating = self.audio.is_animating()
@@ -620,10 +620,11 @@ mod snapshot {
             }
         }
 
-        pub fn frame(&mut self, ctx: &egui::Context) {
+        /// Counts frames and captures once `frames` have passed and no texture is still loading.
+        pub fn frame(&mut self, ctx: &egui::Context, loading: bool) {
             self.seen += 1;
             ctx.request_repaint();
-            if self.seen >= self.frames && !self.requested {
+            if self.seen >= self.frames && !loading && !self.requested {
                 self.requested = true;
                 let (out, c2) = (self.out.clone(), ctx.clone());
                 let cb = egui::ScreenshotCallback::new(move |img| {

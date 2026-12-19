@@ -178,10 +178,10 @@ pub fn topbar(app: &mut NestApp, ui: &mut Ui, stage: &Stage, acc: Color32) {
         let hot = r.hovered() || focus == Some(item);
         let dim = item == TopItem::Mute && muted && !hot;
         let o = if dim { 0.48 } else { 1.0 };
-        p.rect_filled(rect, 2.0, alpha(rgba(8, 18, 34, 0.45), o));
+        p.rect_filled(rect, 2.0, rgba(8, 18, 34, 0.45).gamma_multiply(o));
         let border = if hot { acc } else { rgba(255, 255, 255, 0.14) };
-        p.rect_stroke(rect, 2.0, Stroke::new(1.0, alpha(border, o)), StrokeKind::Inside);
-        let col = if hot { Color32::WHITE } else if dim { alpha(hex(0x7f93b0), o) } else { hex(0xc4d2e4) };
+        p.rect_stroke(rect, 2.0, Stroke::new(1.0, border.gamma_multiply(o)), StrokeKind::Inside);
+        let col = if hot { Color32::WHITE } else if dim { hex(0x7f93b0).gamma_multiply(o) } else { hex(0xc4d2e4) };
         if glyph == "✕" {
             let c = rect.center();
             let s = Stroke::new(1.8, col);
@@ -337,7 +337,7 @@ pub fn toast(app: &NestApp, ui: &Ui, stage: &Stage) {
     draw::glow(&p, rect.translate(Vec2::new(0.0, 12.0)), alpha(Color32::BLACK, 0.7 * k), 36.0, 0.0);
     draw::glow(&p, rect, alpha(acc, 0.35 * k), 16.0, 0.0);
     let pts = draw::parallelogram(rect, 10.0);
-    draw::poly(&p, pts, alpha(rgba(5, 13, 28, 0.94), k), Stroke::new(1.0, alpha(acc, k)));
+    draw::poly(&p, pts, rgba(5, 13, 28, 0.94).gamma_multiply(k), Stroke::new(1.0, acc.gamma_multiply(k)));
     let clip = p.with_clip_rect(rect.shrink2(Vec2::new(12.0, 0.0)));
     clip.galley(Pos2::new(rect.min.x + 22.0, rect.min.y + 10.0), g, col);
 }

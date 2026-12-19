@@ -31,13 +31,11 @@ pub fn galley(p: &Painter, text: &str, font_id: FontId, color: Color32, spacing_
     p.layout_job(job)
 }
 
-/// Draw text anchored at `pos` by `anchor`; returns the painted rect.
-/// Trailing letter-spacing is excluded from the anchor math so centered text stays centered.
+/// Draw text anchored at `pos` by `anchor`; returns the painted rect. egui puts letter
+/// spacing only between glyphs, so the rect is the ink box (no trailing spacing, unlike CSS).
 pub fn text(p: &Painter, pos: Pos2, anchor: Align2, s: &str, face: Face, size: f32, color: Color32, spacing_em: f32) -> Rect {
     let g = galley(p, s, font(face, size), color, spacing_em, None);
-    let trail = if s.is_empty() { 0.0 } else { spacing_em * size };
-    let size_v = Vec2::new((g.size().x - trail).max(0.0), g.size().y);
-    let rect = anchor.anchor_size(pos, size_v);
+    let rect = anchor.anchor_size(pos, g.size());
     p.galley(rect.min, g, color);
     rect
 }
@@ -50,10 +48,9 @@ pub fn paragraph(p: &Painter, top_left: Pos2, width: f32, s: &str, face: Face, s
     rect
 }
 
-/// Width a single line of text would take (without trailing letter-spacing).
+/// Width a single line of text takes (letter spacing between glyphs only).
 pub fn text_width(p: &Painter, s: &str, face: Face, size: f32, spacing_em: f32) -> f32 {
-    let g = galley(p, s, font(face, size), Color32::WHITE, spacing_em, None);
-    (g.size().x - if s.is_empty() { 0.0 } else { spacing_em * size }).max(0.0)
+    galley(p, s, font(face, size), Color32::WHITE, spacing_em, None).size().x
 }
 
 /// Linear gradient through color stops (`t` in 0..1). `vertical` runs top→bottom, else left→right.
@@ -110,17 +107,26 @@ pub fn stroke(p: &Painter, rect: Rect, radius: f32, width: f32, color: Color32) 
     p.rect_stroke(rect, CornerRadius::same(radius as u8), Stroke::new(width, color), StrokeKind::Inside);
 }
 
-/// Polygon with the corners cut like CSS `clip-path: polygon(...)`: `cut` px off the
-/// top-left and bottom-right corners (the AC-style slanted panels and buttons).
+/// The `.cta` clip-path `polygon(0 0, 100%-cut 0, 100% cut, 100% 100%, cut 100%, 0 100%-cut)`:
+/// the top-right and bottom-left corners cut off.
 pub fn slanted(rect: Rect, cut: f32) -> Vec<Pos2> {
     vec![
-        Pos2::new(rect.left() + cut, rect.top()),
-        rect.right_top(),
-        Pos2::new(rect.right(), rect.bottom() - cut),
-        Pos2::new(rect.right() - cut, rect.bottom()),
-        rect.left_bottom(),
-        Pos2::new(rect.left(), rect.top() + cut),
+        rect.left_top(),
+        Pos2::new(rect.right() - cut, rect.top()),
+        Pos2::new(rect.right(), rect.top() + cut),
+        rect.right_bottom(),
+        Pos2::new(rect.left() + cut, rect.bottom()),
+        Pos2::new(rect.left(), rect.bottom() - cut),
     ]
+}
+
+/// Outline of `slanted`, without the cut edges (a CSS outline clipped by the clip-path).
+pub fn slanted_outline(p: &Painter, rect: Rect, cut: f32, stroke: Stroke) {
+    let q = rect.shrink(0.5);
+    p.line_segment([q.left_top(), Pos2::new(q.right() - cut, q.top())], stroke);
+    p.line_segment([Pos2::new(q.right(), q.top() + cut), q.right_bottom()], stroke);
+    p.line_segment([q.right_bottom(), Pos2::new(q.left() + cut, q.bottom())], stroke);
+    p.line_segment([Pos2::new(q.left(), q.bottom() - cut), q.left_top()], stroke);
 }
 
 /// Parallelogram (toast shape): top edge shifted right by `skew`.
@@ -339,4 +345,59 @@ pub fn parse_focus(s: &str) -> (f32, f32) {
     let fx = it.next().and_then(parse).unwrap_or(0.5);
     let fy = it.next().and_then(parse).unwrap_or(0.5);
     (fx, fy)
+}
+
+/// CSS `cubic-bezier(x1, y1, x2, y2)` at progress `x`.
+pub fn bezier(x1: f32, y1: f32, x2: f32, y2: f32, x: f32) -> f32 {
+    let x = x.clamp(0.0, 1.0);
+    let f = |s: f32, a: f32, b: f32| 3.0 * a * s * (1.0 - s) * (1.0 - s) + 3.0 * b * s * s * (1.0 - s) + s * s * s;
+    let (mut lo, mut hi) = (0.0, 1.0);
+    for _ in 0..24 {
+        let m = (lo + hi) / 2.0;
+        if f(m, x1, x2) < x {
+            lo = m;
+        } else {
+            hi = m;
+        }
+    }
+    f((lo + hi) / 2.0, y1, y2)
+}
+
+/// Elliptical radial gradient (CSS `radial-gradient(ellipse rx ry at c, stops)`); `t` in the
+/// stops is the fraction of the radius, and the last color carries on past it.
+pub fn radial(p: &Painter, c: Pos2, rx: f32, ry: f32, stops: &[(f32, Color32)]) {
+    const SEG: u32 = 72;
+    let mut rings: Vec<(f32, Color32)> = stops.to_vec();
+    if rings[0].0 > 0.0 {
+        rings.insert(0, (0.0, rings[0].1));
+    }
+    rings.push((4.0, rings.last().unwrap().1));
+    let mut mesh = Mesh::default();
+    for (t, col) in &rings {
+        for i in 0..SEG {
+            let a = i as f32 / SEG as f32 * std::f32::consts::TAU;
+            mesh.colored_vertex(c + Vec2::new(a.cos() * rx * t, a.sin() * ry * t), *col);
+        }
+    }
+    for k in 0..rings.len() as u32 - 1 {
+        for i in 0..SEG {
+            let (a, b) = (k * SEG + i, k * SEG + (i + 1) % SEG);
+            mesh.add_triangle(a, b, a + SEG);
+            mesh.add_triangle(b, b + SEG, a + SEG);
+        }
+    }
+    p.add(Shape::mesh(mesh));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::bezier;
+
+    #[test]
+    fn bezier_matches_endpoints_and_linear() {
+        assert!(bezier(0.2, 0.8, 0.2, 1.0, 0.0).abs() < 1e-3);
+        assert!((bezier(0.2, 0.8, 0.2, 1.0, 1.0) - 1.0).abs() < 1e-3);
+        assert!((bezier(0.25, 0.25, 0.75, 0.75, 0.4) - 0.4).abs() < 1e-3);
+        assert!(bezier(0.0, 0.0, 0.58, 1.0, 0.5) > 0.5);
+    }
 }

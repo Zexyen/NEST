@@ -10,6 +10,8 @@ pub const HEADER: &str = "# The PC port's settings (PC SETTINGS in the main menu
 
 #[derive(Debug, Clone)]
 pub struct ApiError {
+    /// HTTP-style code (404, 409...); the GUI only shows `message`, tests check this.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub status: u16,
     pub message: String,
 }

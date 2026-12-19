@@ -2,10 +2,10 @@
 //! module). It plays once over the collection when NEST opens; a click or any input skips it.
 
 use crate::gui::audio::Sfx;
-use crate::gui::draw;
+use crate::gui::draw::{self, bezier, radial};
 use crate::gui::theme::{font, rgba, Face};
 use crate::gui::{NestApp, Stage};
-use eframe::egui::{epaint::Mesh, Align2, Color32, CursorIcon, FontId, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, Vec2};
+use eframe::egui::{Align2, Color32, CursorIcon, FontId, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, Vec2};
 use std::time::{Duration, Instant};
 
 /// `#boot.done` opacity transition.
@@ -63,7 +63,13 @@ pub struct State {
     fired: usize,
 }
 
+/// The sequence is running: input skips it and preview music waits.
 pub fn active(app: &NestApp) -> bool {
+    !app.st.boot.gone && app.st.boot.finish.is_none()
+}
+
+/// Still on screen, including the fade-out after `active` ends.
+pub fn visible(app: &NestApp) -> bool {
     !app.st.boot.gone
 }
 
@@ -81,22 +87,6 @@ pub fn skip_silently(app: &mut NestApp) {
     app.st.boot.gone = true;
 }
 
-/// CSS `cubic-bezier(x1, y1, x2, y2)` at progress `x`.
-pub(super) fn bezier(x1: f32, y1: f32, x2: f32, y2: f32, x: f32) -> f32 {
-    let x = x.clamp(0.0, 1.0);
-    let f = |s: f32, a: f32, b: f32| 3.0 * a * s * (1.0 - s) * (1.0 - s) + 3.0 * b * s * s * (1.0 - s) + s * s * s;
-    let (mut lo, mut hi) = (0.0, 1.0);
-    for _ in 0..24 {
-        let m = (lo + hi) / 2.0;
-        if f(m, x1, x2) < x {
-            lo = m;
-        } else {
-            hi = m;
-        }
-    }
-    f((lo + hi) / 2.0, y1, y2)
-}
-
 fn ease_out(x: f32) -> f32 {
     bezier(0.0, 0.0, 0.58, 1.0, x)
 }
@@ -104,32 +94,6 @@ fn ease_out(x: f32) -> f32 {
 /// The springy `cubic-bezier(.2,.8,.2,1)` most boot elements use.
 fn snap(x: f32) -> f32 {
     bezier(0.2, 0.8, 0.2, 1.0, x)
-}
-
-/// Elliptical radial gradient (CSS `radial-gradient(ellipse rx ry at c, stops)`); `t` in the
-/// stops is the fraction of the radius, and the last color carries on past it.
-pub(super) fn radial(p: &Painter, c: Pos2, rx: f32, ry: f32, stops: &[(f32, Color32)]) {
-    const SEG: u32 = 72;
-    let mut rings: Vec<(f32, Color32)> = stops.to_vec();
-    if rings[0].0 > 0.0 {
-        rings.insert(0, (0.0, rings[0].1));
-    }
-    rings.push((4.0, rings.last().unwrap().1));
-    let mut mesh = Mesh::default();
-    for (t, col) in &rings {
-        for i in 0..SEG {
-            let a = i as f32 / SEG as f32 * std::f32::consts::TAU;
-            mesh.colored_vertex(c + Vec2::new(a.cos() * rx * t, a.sin() * ry * t), *col);
-        }
-    }
-    for k in 0..rings.len() as u32 - 1 {
-        for i in 0..SEG {
-            let (a, b) = (k * SEG + i, k * SEG + (i + 1) % SEG);
-            mesh.add_triangle(a, b, a + SEG);
-            mesh.add_triangle(b, b + SEG, a + SEG);
-        }
-    }
-    p.add(Shape::mesh(mesh));
 }
 
 /// Text placed like a CSS inline box: the box includes the trailing letter spacing (egui only
@@ -522,17 +486,4 @@ fn gauge(p: &Painter, stage: &Stage, t: f32, o: f32) {
     p.rect_filled(box_r, 0.0, rgba(4, 10, 20, 0.72 * o));
     p.rect_stroke(box_r, 0.0, Stroke::new(1.0, rgba(225, 240, 255, 0.65 * o)), eframe::egui::StrokeKind::Inside);
     css_text(p, box_r.center(), Align2::CENTER_CENTER, &pct, Face::Orb700, 11.0, rgba(238, 246, 255, o), 0.14, None);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::bezier;
-
-    #[test]
-    fn bezier_matches_endpoints_and_linear() {
-        assert!(bezier(0.2, 0.8, 0.2, 1.0, 0.0).abs() < 1e-3);
-        assert!((bezier(0.2, 0.8, 0.2, 1.0, 1.0) - 1.0).abs() < 1e-3);
-        assert!((bezier(0.25, 0.25, 0.75, 0.75, 0.4) - 0.4).abs() < 1e-3);
-        assert!(bezier(0.0, 0.0, 0.58, 1.0, 0.5) > 0.5);
-    }
 }

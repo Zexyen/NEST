@@ -4,7 +4,7 @@
 use crate::api;
 use crate::gui::audio::Sfx;
 use crate::gui::chrome::{self, Hint};
-use crate::gui::draw::{self, Btn, PromptMode};
+use crate::gui::draw::{self, bezier, Btn, PromptMode};
 use crate::gui::input::{InputKind, Nav};
 use crate::gui::screens::common::{self, acc_of, brighten, era_of, primary_action_for, readiness_line, s, status_badge, CtaStyle, Primary};
 use crate::gui::theme::{alpha, font, hex, parse_hex, rgba, Face};
@@ -273,21 +273,6 @@ fn stop_at(stops: &[(f32, f32)], t: f32) -> f32 {
     a + (b - a) * ((t - t0) / (t1 - t0)).clamp(0.0, 1.0)
 }
 
-/// CSS `cubic-bezier(x1, y1, x2, y2)` at progress `t`.
-fn bezier(x1: f32, y1: f32, x2: f32, y2: f32, t: f32) -> f32 {
-    let f = |a: f32, b: f32, s: f32| 3.0 * a * s * (1.0 - s).powi(2) + 3.0 * b * s * s * (1.0 - s) + s.powi(3);
-    let (mut lo, mut hi) = (0.0, 1.0);
-    for _ in 0..24 {
-        let mid = (lo + hi) / 2.0;
-        if f(x1, x2, mid) < t {
-            lo = mid;
-        } else {
-            hi = mid;
-        }
-    }
-    f(y1, y2, (lo + hi) / 2.0)
-}
-
 /// CSS `ease`.
 fn ease(t: f32) -> f32 {
     bezier(0.25, 0.1, 0.25, 1.0, t.clamp(0.0, 1.0))
@@ -342,8 +327,8 @@ fn outline_text(app: &mut NestApp, ctx: &Context, p: &Painter, pos: Pos2, anchor
         st.outlines.insert(key.clone(), (tex, g.size()));
     }
     let (tex, gsize) = &st.outlines[&key];
-    let trail = spacing * size;
-    let r = anchor.anchor_size(pos, Vec2::new(gsize.x - trail, gsize.y));
+    // Anchor like a CSS box, which includes the trailing letter spacing egui leaves out.
+    let r = anchor.anchor_size(pos, Vec2::new(gsize.x + spacing * size, gsize.y));
     let min = (r.min.to_vec2() * ppp).round() / ppp - Vec2::splat(pad as f32 / ppp);
     let size_pts = Vec2::new(tex.resolution()[0] as f32, tex.resolution()[1] as f32) / ppp;
     p.image(tex.id(), Rect::from_min_size(min.to_pos2(), size_pts), Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), color);
@@ -639,7 +624,7 @@ enum Look {
     Ghost,
 }
 
-/// `.cta` (and `.ghost` / `.dis` / `.warn` / `.live`): a button with its top-left and bottom-right
+/// `.cta` (and `.ghost` / `.dis` / `.warn` / `.live`): a button with its top-right and bottom-left
 /// corners cut, the label at `pad` from the left and an optional `.k` key hint on the right.
 #[allow(clippy::too_many_arguments)]
 fn cta(ui: &mut Ui, rect: Rect, label: &str, look: Look, size: f32, pad: f32, spacing: f32, k: Option<&str>, acc: Color32) -> bool {
@@ -660,10 +645,7 @@ fn cta(ui: &mut Ui, rect: Rect, label: &str, look: Look, size: f32, pad: f32, sp
     draw::poly(p, draw::slanted(rect, cut), bg, Stroke::NONE);
     if look == Look::Ghost {
         // `outline-offset: -1px`, clipped by the cut corners.
-        let o = rect.shrink(0.5);
-        let line = Stroke::new(1.0, if hot { acc } else { rgba(255, 255, 255, 0.18) });
-        p.add(Shape::line(vec![Pos2::new(o.left() + cut, o.top()), o.right_top(), Pos2::new(o.right(), o.bottom() - cut)], line));
-        p.add(Shape::line(vec![Pos2::new(o.right() - cut, o.bottom()), o.left_bottom(), Pos2::new(o.left(), o.top() + cut)], line));
+        draw::slanted_outline(p, rect, cut, Stroke::new(1.0, if hot { acc } else { rgba(255, 255, 255, 0.18) }));
     }
     draw::text(p, Pos2::new(rect.min.x + pad, rect.center().y), Align2::LEFT_CENTER, label, Face::Orb900, size, col, spacing);
     if let Some(k) = k {
@@ -674,7 +656,8 @@ fn cta(ui: &mut Ui, rect: Rect, label: &str, look: Look, size: f32, pad: f32, sp
 
 #[cfg(test)]
 mod tests {
-    use super::{bezier, stop_at};
+    use super::stop_at;
+    use crate::gui::draw::bezier;
 
     #[test]
     fn curves_and_stops() {

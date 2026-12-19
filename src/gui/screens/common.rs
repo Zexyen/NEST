@@ -183,15 +183,6 @@ pub fn readiness_line(t: &Value) -> (&'static str, String) {
     ("ok", format!("Ready for sortie · {} ✓", s(&disc["boot"])))
 }
 
-pub fn readiness_color(cls: &str) -> Color32 {
-    match cls {
-        "ok" => theme::OK,
-        "warn" => theme::AMBER,
-        "bad" => theme::BAD,
-        _ => hex(0xcfe0f5),
-    }
-}
-
 /// `statusBadge`: (label, dot color).
 pub fn status_badge(t: &Value) -> (String, Color32) {
     if t["running"] == true {
@@ -405,37 +396,11 @@ pub fn smbtn_sized(ui: &mut Ui, rect: Rect, label: &str, accent: bool, acc: Colo
     } else {
         (rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.18), hex(0xdce8f8))
     };
-    p.rect_filled(rect, 0.0, alpha(bg, o));
-    p.rect_stroke(rect, 0.0, Stroke::new(1.0, alpha(border, o)), StrokeKind::Inside);
-    draw::text(p, rect.center(), Align2::CENTER_CENTER, &label.to_uppercase(), Face::Orb700, size, alpha(col, o), 0.14);
+    let fade = |c: Color32| c.gamma_multiply(o);
+    p.rect_filled(rect, 0.0, fade(bg));
+    p.rect_stroke(rect, 0.0, Stroke::new(1.0, fade(border)), StrokeKind::Inside);
+    draw::text(p, rect.center(), Align2::CENTER_CENTER, &label.to_uppercase(), Face::Orb700, size, fade(col), 0.14);
     enabled && r.clicked()
-}
-
-/// `.cta`: the big slanted primary button (56px, Orbitron 900 18px). `ghost` is `.cta.ghost`.
-/// Returns true on click.
-pub fn cta(ui: &mut Ui, rect: Rect, label: &str, style: CtaStyle, ghost: bool, acc: Color32, focused: bool) -> bool {
-    let r = hit(ui, rect, ("cta", label, rect.min.y as i32));
-    let p = ui.painter();
-    let hot = r.hovered() || focused;
-    let pts = draw::slanted(rect, 16.0);
-    let mirrored = vec![pts[0], pts[1], pts[2], pts[3], pts[4], pts[5]];
-    let (bg, col) = if ghost {
-        (if hot { rgba(255, 255, 255, 0.13) } else { rgba(255, 255, 255, 0.07) }, if hot { Color32::WHITE } else { hex(0xdce8f8) })
-    } else {
-        match style {
-            CtaStyle::Dis => (rgba(255, 255, 255, 0.08), hex(0x6f8299)),
-            CtaStyle::Live => (theme::ICE, hex(0x02050c)),
-            CtaStyle::Warn => (theme::AMBER, hex(0x02050c)),
-            CtaStyle::Plain => (acc, hex(0x02050c)),
-        }
-    };
-    if !ghost && style != CtaStyle::Dis {
-        draw::glow(p, rect, alpha(bg, if hot { 0.85 } else { 0.7 }), 30.0, 0.0);
-    }
-    let bg = if hot && !ghost && style != CtaStyle::Dis { brighten(bg, 1.12) } else { bg };
-    p.add(egui::Shape::convex_polygon(mirrored, bg, if ghost && hot { Stroke::new(1.0, acc) } else { Stroke::NONE }));
-    draw::text(p, Pos2::new(rect.min.x + 22.0, rect.center().y), Align2::LEFT_CENTER, label, Face::Orb900, 18.0, col, 0.2);
-    r.clicked()
 }
 
 pub fn brighten(c: Color32, k: f32) -> Color32 {
@@ -443,21 +408,22 @@ pub fn brighten(c: Color32, k: f32) -> Color32 {
     Color32::from_rgba_unmultiplied(f(c.r()), f(c.g()), f(c.b()), c.a())
 }
 
-/// The old `.field input`: a single-line path field. Returns true when Enter was pressed.
-pub fn text_field(ui: &mut Ui, rect: Rect, buf: &mut String, hint: &str, id: &str) -> bool {
+/// The old `.field input`: a single-line path field, focused border in the screen accent.
+/// Returns true when Enter was pressed.
+pub fn text_field(ui: &mut Ui, rect: Rect, buf: &mut String, hint: &str, id: &str, acc: Color32) -> bool {
     let p = ui.painter().clone();
-    p.rect_filled(rect, 0.0, rgba(2, 6, 14, 0.75));
+    p.rect_filled(rect, 0.0, rgba(2, 8, 18, 0.88));
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink2(Vec2::new(12.0, 0.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
     let te = egui::TextEdit::singleline(buf)
         .id(egui::Id::unique(("nest-field", id)))
-        .hint_text(egui::RichText::new(hint).color(hex(0x5d7190)))
-        .font(theme::font(Face::Raj600, 16.0))
+        .hint_text(egui::RichText::new(hint).font(theme::font(Face::Raj600, 15.0)).color(hex(0x5a708c)))
+        .font(theme::font(Face::Raj600, 15.0))
         .text_color(theme::TXT)
         .frame(egui::Frame::NONE)
         .desired_width(rect.width() - 24.0);
     let r = child.add(te);
     let focused = r.has_focus();
-    p.rect_stroke(rect, 0.0, Stroke::new(1.0, if focused { theme::ACC } else { rgba(255, 255, 255, 0.16) }), StrokeKind::Inside);
+    p.rect_stroke(rect, 0.0, Stroke::new(1.0, if focused { acc } else { rgba(95, 168, 255, 0.32) }), StrokeKind::Inside);
     r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
 }
 
@@ -476,40 +442,6 @@ pub fn plat_ar(plat: &str) -> f32 {
 /// `caseHTML` width for height `h`.
 pub fn case_width(plat: &str, h: f32) -> f32 {
     ((h - 10.0) * plat_ar(plat)).round() + if plat == "PS1" { 15.0 } else { 12.0 }
-}
-
-/// Draw a game case (jewel case / keep case / UMD case) of height `h` at `rect.min`.
-pub fn draw_case(p: &Painter, rect: Rect, plat: &str, tex: Option<&TextureHandle>, tint: Color32) {
-    let (pad, radius) = match plat {
-        "PS2" => ([7.0, 5.0, 5.0, 5.0], 5.0),
-        "PS1" => ([12.0, 3.0, 3.0, 3.0], 2.0),
-        _ => ([6.0, 6.0, 6.0, 6.0], 9.0),
-    };
-    let t = |c: Color32| alpha(c, tint.a() as f32 / 255.0);
-    match plat {
-        "PS2" => {
-            draw::fill(p, rect, radius, t(hex(0x0b0c0f)));
-            draw::gradient(p, Rect::from_min_size(rect.min, Vec2::new(rect.width() * 0.06, rect.height())).shrink2(Vec2::new(0.0, 2.0)), false, &[(0.0, t(Color32::BLACK)), (1.0, t(hex(0x16181d)))]);
-            draw::stroke(p, rect, radius, 1.0, t(hex(0x2a2d35)));
-        }
-        "PS1" => {
-            draw::fill(p, rect, radius, t(rgba(255, 255, 255, 0.08)));
-            draw::gradient(p, Rect::from_min_size(rect.min, Vec2::new(rect.width() * 0.08, rect.height())), false, &[(0.0, t(rgba(220, 235, 255, 0.35))), (1.0, t(rgba(255, 255, 255, 0.12)))]);
-            draw::stroke(p, rect, radius, 1.0, t(rgba(255, 255, 255, 0.35)));
-        }
-        _ => {
-            draw::fill(p, rect, radius, t(hex(0x0b0c0f)));
-            draw::gradient(p, rect.shrink(2.0), true, &[(0.0, t(hex(0x1b1d22))), (1.0, t(hex(0x0b0c0f)))]);
-            draw::stroke(p, rect, radius, 1.0, t(hex(0x33363f)));
-        }
-    }
-    let cov = Rect::from_min_max(Pos2::new(rect.min.x + pad[0], rect.min.y + pad[1]), Pos2::new(rect.max.x - pad[2], rect.max.y - pad[3]));
-    draw::fill(p, cov, 1.0, t(hex(0x080e1a)));
-    if let Some(tex) = tex {
-        draw::image_cover(p, tex, cov, 0.5, 0.3, tint);
-    }
-    // Plastic sheen (`.case:after`): a diagonal highlight, approximated left→right.
-    draw::gradient(p, rect, false, &[(0.0, t(rgba(255, 255, 255, 0.22))), (0.28, t(rgba(255, 255, 255, 0.05))), (0.42, Color32::TRANSPARENT), (0.7, Color32::TRANSPARENT), (1.0, t(rgba(255, 255, 255, 0.06)))]);
 }
 
 // ---------------------------------------------------------------- emblem
@@ -577,17 +509,44 @@ pub fn scope_bar(app: &mut NestApp, ui: &mut Ui, stage: &crate::gui::Stage, acc:
     let cy = top + 21.0;
     p.line_segment([Pos2::new(left, top + 52.0), Pos2::new(right, top + 52.0)], Stroke::new(1.0, rgba(255, 255, 255, 0.1)));
     let lbl = draw::text(&p, Pos2::new(left, cy), Align2::LEFT_CENTER, "SCOPE", Face::Orb700, 12.0, hex(0x7f93b0), 0.26);
-    let mut x = lbl.max.x + 0.26 * 12.0 + 8.0 + 10.0;
+    let x0 = lbl.max.x + 0.26 * 12.0 + 8.0 + 10.0;
 
     let playables = playable_titles(app);
     let mut pills: Vec<(String, String, Color32)> = vec![("unified".into(), "ALL GAMES (UNIFIED)".into(), Color32::TRANSPARENT)];
     for g in &playables {
-        pills.push((s(&g["id"]).into(), format!("{} · {}", s(&g["code"]), s(&g["short_name"])).to_uppercase(), acc_of(g)));
+        pills.push((s(&g["id"]).into(), format!("{} · {}", s(&g["code"]), s(&g["short_name"])), acc_of(g)));
     }
+
+    // Right side.
+    let (text, color, btn, accent): (String, Color32, Option<&str>, bool) = if app.set_scope == "unified" {
+        let synced = playables.iter().filter(|g| g["settings"]["use_unified"] == true).count();
+        (format!("SYNCED TO {synced}/{} GAMES", playables.len()), hex(0x9eb5d0), Some("SYNC ALL NOW"), true)
+    } else {
+        match app.title_by_id(&app.set_scope).map(|g| g["settings"]["use_unified"] == true) {
+            Some(true) => ("FOLLOWING UNIFIED PROFILE".into(), theme::OK, Some("SWITCH TO CUSTOM"), false),
+            Some(false) => ("CUSTOM PER-GAME OVERRIDE".into(), theme::AMBER, Some("RE-SYNC TO UNIFIED"), true),
+            None => (String::new(), theme::DIM, None, false),
+        }
+    };
+    // Like the old flexbox: pills and the status text shrink in proportion to their natural
+    // width (never below their longest word) and wrap onto two lines; the button doesn't.
+    const PILL_PAD: f32 = 32.0 + 15.0 + 2.0;
+    let width = |t: &str, face: Face, size: f32, em: f32| draw::text_width(&p, t, face, size, em);
+    let longest = |t: &str, face: Face, size: f32, em: f32| t.split_whitespace().map(|w| width(w, face, size, em)).fold(0.0, f32::max);
+    let btn_w = btn.map_or(0.0, |b| smbtn_width(&p, b, 12.0, 14.0) + 10.0);
+    let mut widths: Vec<(f32, f32)> = pills.iter().map(|(_, l, _)| (width(l, Face::Orb700, 13.0, 0.14) + PILL_PAD, longest(l, Face::Orb700, 13.0, 0.14) + PILL_PAD)).collect();
+    widths.push((width(&text, Face::Raj600, 14.0, 0.12), longest(&text, Face::Raj600, 14.0, 0.12)));
+    let avail = right - x0 - btn_w - 10.0 * pills.len() as f32;
+    let total: f32 = widths.iter().map(|w| w.0).sum();
+    let k = if total > avail && total > 0.0 { avail / total } else { 1.0 };
+    let widths: Vec<f32> = widths.iter().map(|&(nat, min)| (nat * k).max(min).min(nat)).collect();
+    let wrapped = |t: &str, face: Face, size: f32, em: f32, w: f32, col: Color32| draw::galley(&p, t, theme::font(face, size), col, em, Some(w + 1.0));
+
+    let mut x = x0;
     let mut picked = None;
-    for (id, label, gacc) in &pills {
+    for (i, (id, label, gacc)) in pills.iter().enumerate() {
         let on = app.set_scope == *id;
-        let w = draw::text_width(&p, label, Face::Orb700, 13.0, 0.14) + 32.0 + 15.0 + 2.0;
+        let w = widths[i];
         let rect = Rect::from_min_size(Pos2::new(x, cy - 18.0), Vec2::new(w, 36.0));
         let r = hit(ui, rect, ("scope", id.as_str()));
         let pts = draw::parallelogram(rect, 8.0);
@@ -607,28 +566,17 @@ pub fn scope_bar(app: &mut NestApp, ui: &mut Ui, stage: &crate::gui::Stage, acc:
         let col = if on { hex(0x02050c) } else if r.hovered() { Color32::WHITE } else { hex(0x9eb5d0) };
         let dot = if on || *gacc == Color32::TRANSPARENT { col } else { *gacc };
         p.circle_filled(Pos2::new(rect.min.x + 16.0 + 3.5, cy), 3.5, dot);
-        draw::text(&p, Pos2::new(rect.min.x + 16.0 + 15.0, cy), Align2::LEFT_CENTER, label, Face::Orb700, 13.0, col, 0.14);
+        let g = wrapped(label, Face::Orb700, 13.0, 0.14, w - PILL_PAD, col);
+        p.galley(Pos2::new(rect.min.x + 16.0 + 15.0, cy - g.size().y / 2.0), g, col);
         if r.clicked() {
             picked = Some(id.clone());
         }
         x += w + 10.0;
     }
 
-    // Right side.
-    let (text, color, btn, accent): (String, Color32, Option<&str>, bool) = if app.set_scope == "unified" {
-        let synced = playables.iter().filter(|g| g["settings"]["use_unified"] == true).count();
-        (format!("SYNCED TO {synced}/{} GAMES", playables.len()), hex(0x9eb5d0), Some("SYNC ALL NOW"), true)
-    } else {
-        match app.title_by_id(&app.set_scope).map(|g| g["settings"]["use_unified"] == true) {
-            Some(true) => ("FOLLOWING UNIFIED PROFILE".into(), theme::OK, Some("SWITCH TO CUSTOM"), false),
-            Some(false) => ("CUSTOM PER-GAME OVERRIDE".into(), theme::AMBER, Some("RE-SYNC TO UNIFIED"), true),
-            None => (String::new(), theme::DIM, None, false),
-        }
-    };
-    let mut rx = right;
     if let Some(b) = btn {
-        let w = smbtn_width(&p, b, 12.0, 14.0);
-        let rect = Rect::from_min_size(Pos2::new(rx - w, cy - 18.0), Vec2::new(w, 36.0));
+        let w = btn_w - 10.0;
+        let rect = Rect::from_min_size(Pos2::new(right - w, cy - 18.0), Vec2::new(w, 36.0));
         if smbtn(ui, rect, b, accent, acc, true) {
             if app.set_scope == "unified" {
                 app.sfx(Sfx::Confirm);
@@ -645,10 +593,11 @@ pub fn scope_bar(app: &mut NestApp, ui: &mut Ui, stage: &crate::gui::Stage, acc:
                 }
             }
         }
-        rx -= w + 10.0;
     }
     if !text.is_empty() {
-        draw::text(&p, Pos2::new(rx, cy), Align2::RIGHT_CENTER, &text, Face::Raj600, 14.0, color, 0.12);
+        let w = *widths.last().unwrap();
+        let g = wrapped(&text, Face::Raj600, 14.0, 0.12, w, color);
+        p.galley(Pos2::new(right - btn_w - w, cy - g.size().y / 2.0), g, color);
     }
 
     if let Some(id) = picked {
@@ -656,5 +605,50 @@ pub fn scope_bar(app: &mut NestApp, ui: &mut Ui, stage: &crate::gui::Stage, acc:
         app.set_row = 0;
         app.binding_key = None;
         app.sfx(Sfx::Tab);
+    }
+}
+
+// ---------------------------------------------------------------- Mods / Settings chrome
+
+/// `.subbg` + `.subgrid`: navy with an accent-tinted radial glow toward the top right and a
+/// faint 44px grid.
+pub fn sub_bg(p: &Painter, r: Rect, acc: Color32) {
+    let outer = hex(0x030711);
+    p.rect_filled(r, 0.0, outer);
+    let inner = lerp_color(hex(0x071528), acc, 0.18);
+    let c = Pos2::new(r.min.x + r.width() * 0.72, r.min.y + r.height() * 0.28);
+    draw::radial(p, c, r.width() * 0.8 * 0.72, r.height() * 0.6 * 0.72, &[(0.0, inner), (1.0, outer)]);
+    let line = rgba(63, 180, 255, 0.04);
+    let mut x = r.min.x;
+    while x < r.max.x {
+        p.rect_filled(Rect::from_min_size(Pos2::new(x, r.min.y), Vec2::new(1.0, r.height())), 0.0, line);
+        x += 44.0;
+    }
+    let mut y = r.min.y;
+    while y < r.max.y {
+        p.rect_filled(Rect::from_min_size(Pos2::new(r.min.x, y), Vec2::new(r.width(), 1.0)), 0.0, line);
+        y += 44.0;
+    }
+}
+
+/// `.panel`: translucent navy box, accent-tinted border and the top-left accent bracket.
+pub fn panel(p: &Painter, r: Rect, acc: Color32) {
+    p.rect_filled(r, 0.0, rgba(6, 14, 28, 0.76));
+    // color-mix(in srgb, acc 28%, rgba(255,255,255,.1)), mixed premultiplied like CSS.
+    let a = 0.28 + 0.72 * 0.1;
+    let mix = |c: u8| ((0.28 * c as f32 + 0.072 * 255.0) / a).round() as u8;
+    p.rect_stroke(r, 0.0, Stroke::new(1.0, rgba(mix(acc.r()), mix(acc.g()), mix(acc.b()), a)), StrokeKind::Inside);
+    let o = r.min - Vec2::splat(1.0);
+    p.rect_filled(Rect::from_min_size(o, Vec2::new(16.0, 2.0)), 0.0, acc);
+    p.rect_filled(Rect::from_min_size(o, Vec2::new(2.0, 16.0)), 0.0, acc);
+}
+
+/// `.panel h4` with its optional right-aligned `<span>`; `top` is the h4's top edge.
+pub fn panel_h4(p: &Painter, left: f32, right: f32, top: f32, title: &str, aside: &str) {
+    let (col, cy) = (hex(0x8bb4e2), top + 7.5);
+    draw::text(p, Pos2::new(left, cy), Align2::LEFT_CENTER, title, Face::Orb700, 12.0, col, 0.26);
+    if !aside.is_empty() {
+        // The CSS box keeps the trailing letter spacing, so the ink stops one spacing short.
+        draw::text(p, Pos2::new(right - 0.26 * 12.0, cy), Align2::RIGHT_CENTER, &aside.to_uppercase(), Face::Orb700, 12.0, col, 0.26);
     }
 }
