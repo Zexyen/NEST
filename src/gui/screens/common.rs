@@ -565,3 +565,96 @@ pub fn lerp_color(a: Color32, b: Color32, t: f32) -> Color32 {
     let l = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round() as u8;
     Color32::from_rgba_unmultiplied(l(a.r(), b.r()), l(a.g(), b.g()), l(a.b(), b.b()), l(a.a(), b.a()))
 }
+
+// ---------------------------------------------------------------- scope bar
+
+/// `renderScopeBar` for Mods and Settings: ALL GAMES (UNIFIED) plus one pill per playable
+/// game, and on the right the sync status with SYNC ALL NOW / SWITCH TO CUSTOM / RE-SYNC.
+pub fn scope_bar(app: &mut NestApp, ui: &mut Ui, stage: &crate::gui::Stage, acc: Color32) {
+    let p = ui.painter().clone();
+    let (left, right) = (stage.rect.min.x + stage.pad_x, stage.rect.min.x + stage.w - stage.pad_x);
+    let top = stage.rect.min.y + 92.0;
+    let cy = top + 21.0;
+    p.line_segment([Pos2::new(left, top + 52.0), Pos2::new(right, top + 52.0)], Stroke::new(1.0, rgba(255, 255, 255, 0.1)));
+    let lbl = draw::text(&p, Pos2::new(left, cy), Align2::LEFT_CENTER, "SCOPE", Face::Orb700, 12.0, hex(0x7f93b0), 0.26);
+    let mut x = lbl.max.x + 0.26 * 12.0 + 8.0 + 10.0;
+
+    let playables = playable_titles(app);
+    let mut pills: Vec<(String, String, Color32)> = vec![("unified".into(), "ALL GAMES (UNIFIED)".into(), Color32::TRANSPARENT)];
+    for g in &playables {
+        pills.push((s(&g["id"]).into(), format!("{} · {}", s(&g["code"]), s(&g["short_name"])).to_uppercase(), acc_of(g)));
+    }
+    let mut picked = None;
+    for (id, label, gacc) in &pills {
+        let on = app.set_scope == *id;
+        let w = draw::text_width(&p, label, Face::Orb700, 13.0, 0.14) + 32.0 + 15.0 + 2.0;
+        let rect = Rect::from_min_size(Pos2::new(x, cy - 18.0), Vec2::new(w, 36.0));
+        let r = hit(ui, rect, ("scope", id.as_str()));
+        let pts = draw::parallelogram(rect, 8.0);
+        if on {
+            draw::glow(&p, rect, alpha(acc, 0.55), 18.0, 0.0);
+            draw::poly(&p, pts, acc, Stroke::new(1.0, acc));
+        } else {
+            let border = if r.hovered() {
+                rgba(255, 255, 255, 0.35)
+            } else if *gacc != Color32::TRANSPARENT {
+                alpha(*gacc, 0x44 as f32 / 255.0)
+            } else {
+                rgba(255, 255, 255, 0.14)
+            };
+            draw::poly(&p, pts, rgba(8, 18, 34, 0.65), Stroke::new(1.0, border));
+        }
+        let col = if on { hex(0x02050c) } else if r.hovered() { Color32::WHITE } else { hex(0x9eb5d0) };
+        let dot = if on || *gacc == Color32::TRANSPARENT { col } else { *gacc };
+        p.circle_filled(Pos2::new(rect.min.x + 16.0 + 3.5, cy), 3.5, dot);
+        draw::text(&p, Pos2::new(rect.min.x + 16.0 + 15.0, cy), Align2::LEFT_CENTER, label, Face::Orb700, 13.0, col, 0.14);
+        if r.clicked() {
+            picked = Some(id.clone());
+        }
+        x += w + 10.0;
+    }
+
+    // Right side.
+    let (text, color, btn, accent): (String, Color32, Option<&str>, bool) = if app.set_scope == "unified" {
+        let synced = playables.iter().filter(|g| g["settings"]["use_unified"] == true).count();
+        (format!("SYNCED TO {synced}/{} GAMES", playables.len()), hex(0x9eb5d0), Some("SYNC ALL NOW"), true)
+    } else {
+        match app.title_by_id(&app.set_scope).map(|g| g["settings"]["use_unified"] == true) {
+            Some(true) => ("FOLLOWING UNIFIED PROFILE".into(), theme::OK, Some("SWITCH TO CUSTOM"), false),
+            Some(false) => ("CUSTOM PER-GAME OVERRIDE".into(), theme::AMBER, Some("RE-SYNC TO UNIFIED"), true),
+            None => (String::new(), theme::DIM, None, false),
+        }
+    };
+    let mut rx = right;
+    if let Some(b) = btn {
+        let w = smbtn_width(&p, b, 12.0, 14.0);
+        let rect = Rect::from_min_size(Pos2::new(rx - w, cy - 18.0), Vec2::new(w, 36.0));
+        if smbtn(ui, rect, b, accent, acc, true) {
+            if app.set_scope == "unified" {
+                app.sfx(Sfx::Confirm);
+                if let Some(r) = app.api("settings/unified/sync", json!({})) {
+                    let n = r["synced"].as_array().map_or(0, Vec::len);
+                    app.toast(&format!("Synced unified settings to {n} game(s)."), false);
+                }
+            } else {
+                let mode = if accent { "unified" } else { "custom" };
+                let game = app.set_scope.clone();
+                app.sfx(Sfx::Confirm);
+                if app.api("game/settings/mode", json!({ "game": game, "mode": mode })).is_some() {
+                    app.toast(if mode == "unified" { "Synced game back to Unified Settings." } else { "Switched game to Custom per-game settings." }, false);
+                }
+            }
+        }
+        rx -= w + 10.0;
+    }
+    if !text.is_empty() {
+        draw::text(&p, Pos2::new(rx, cy), Align2::RIGHT_CENTER, &text, Face::Raj600, 14.0, color, 0.12);
+    }
+
+    if let Some(id) = picked {
+        app.set_scope = id;
+        app.set_row = 0;
+        app.binding_key = None;
+        app.sfx(Sfx::Tab);
+    }
+}
