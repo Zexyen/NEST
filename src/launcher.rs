@@ -21,37 +21,9 @@ use std::thread;
 pub const NEST_VERSION: &str = env!("CARGO_PKG_VERSION");
 const TEXTURE_CAP: usize = 100_000;
 const COVER_EXTS: &[&str] = &[".png", ".jpg", ".jpeg", ".webp"];
-const MUSIC_EXTS: &[&str] = &[".ogg", ".opus", ".mp3", ".m4a", ".wav", ".flac"];
+// Formats the native player decodes (Opus and AAC are not supported).
+const MUSIC_EXTS: &[&str] = &[".ogg", ".mp3", ".wav", ".flac"];
 
-pub fn cover_mime(path: &Path) -> &'static str {
-    match path
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(|e| e.to_ascii_lowercase())
-        .as_deref()
-    {
-        Some("png") => "image/png",
-        Some("jpg") | Some("jpeg") => "image/jpeg",
-        Some("webp") => "image/webp",
-        _ => "application/octet-stream",
-    }
-}
-
-pub fn music_mime(path: &Path) -> &'static str {
-    match path
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(|e| e.to_ascii_lowercase())
-        .as_deref()
-    {
-        Some("ogg") | Some("opus") => "audio/ogg",
-        Some("mp3") => "audio/mpeg",
-        Some("m4a") => "audio/mp4",
-        Some("wav") => "audio/wav",
-        Some("flac") => "audio/flac",
-        _ => "application/octet-stream",
-    }
-}
 
 #[derive(Debug, Clone)]
 pub struct DownloadState {
