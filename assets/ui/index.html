@@ -81,10 +81,14 @@ input{font:inherit;color:inherit}
 .hints .sp{margin-left:auto}
 .hints button.hact{display:inline-flex;align-items:center;font:600 14px Rajdhani,sans-serif;letter-spacing:.16em;color:#b9c8dc;text-transform:uppercase}
 .hints button.hact:hover{color:#fff}
-.btn{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;border-radius:50%;font:700 11px Orbitron,sans-serif;color:#02050c;margin-right:8px;vertical-align:middle;padding:0 5px}
+.btn{flex:none;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border-radius:50%;font:900 11px/1 Orbitron,sans-serif;letter-spacing:0;color:#02050c;margin-right:8px;vertical-align:middle}
+.btn svg{display:block;width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .btn.a{background:#5cff9d}.btn.b{background:#ff5a6a}.btn.x{background:#5fa8ff}.btn.y{background:#ffd23a}
-.btn.sh{border-radius:4px;min-width:26px;padding:0 7px;background:#c4d2e4;color:#02050c}
-.btn.key{border-radius:4px;min-width:26px;padding:0 7px;background:#102238;color:#eaf3ff;border:1px solid #3c5f8a}
+/* Extra left padding balances the trailing letter-spacing so labels sit dead center. */
+.btn.sh,.btn.key{width:auto;min-width:26px;border-radius:4px;padding:0 7px 0 calc(7px + .1em);letter-spacing:.1em}
+.btn.sh svg,.btn.key svg{margin-left:-.1em}
+.btn.sh{background:#c4d2e4;color:#02050c}
+.btn.key{background:#102238;color:#eaf3ff;border:1px solid #3c5f8a}
 
 @keyframes blink{50%{opacity:.28}}
 
@@ -944,14 +948,23 @@ function promptMode() {
   return "xbox";
 }
 
+// Symbols are drawn as SVG: font fallbacks for ✕○□△ and Orbitron's brackets sit off-center.
+const GLYPH_SVG = {
+  cross: '<svg viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg>',
+  circle: '<svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="4"/></svg>',
+  square: '<svg viewBox="0 0 12 12"><rect x="2.2" y="2.2" width="7.6" height="7.6"/></svg>',
+  triangle: '<svg viewBox="0 0 12 12"><path d="M6 1.8L10.4 9.7H1.6z"/></svg>',
+  lbracket: '<svg viewBox="0 0 12 12"><path d="M7.5 1.5H4.5v9h3"/></svg>',
+  rbracket: '<svg viewBox="0 0 12 12"><path d="M4.5 1.5h3v9h-3"/></svg>',
+};
 function promptGlyph(kind) {
   const m = promptMode();
   if (m === "keyboard") {
-    const map = {a: "ENTER", b: "ESC", x: "X", y: "Y", lb: "[", rb: "]", del: "DEL"};
+    const map = {a: "ENTER", b: "ESC", x: "X", y: "Y", lb: GLYPH_SVG.lbracket, rb: GLYPH_SVG.rbracket, del: "DEL"};
     return `<i class="btn key">${map[kind] || kind.toUpperCase()}</i>`;
   }
   if (m === "playstation") {
-    const map = {a: ["✕", "x"], b: ["○", "b"], x: ["□", "x"], y: ["△", "a"], lb: ["L1", "sh"], rb: ["R1", "sh"], del: ["△", "a"]};
+    const map = {a: [GLYPH_SVG.cross, "x"], b: [GLYPH_SVG.circle, "b"], x: [GLYPH_SVG.square, "x"], y: [GLYPH_SVG.triangle, "a"], lb: ["L1", "sh"], rb: ["R1", "sh"], del: [GLYPH_SVG.triangle, "a"]};
     const [lbl, cls] = map[kind] || [kind, "sh"];
     return `<i class="btn ${cls}">${lbl}</i>`;
   }
