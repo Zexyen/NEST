@@ -74,6 +74,7 @@ input{font:inherit;color:inherit}
 .topbar .pillbtn:hover{border-color:var(--acc);background:rgba(20,40,72,.75);color:#fff}
 .topbar .iconbtn{width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.14);border-radius:2px;color:#c4d2e4;font-size:16px;background:rgba(8,18,34,.45)}
 .topbar .iconbtn:hover{border-color:var(--acc);color:#fff}
+.topbar .padfocus{outline:2px solid var(--acc);outline-offset:3px;box-shadow:0 0 14px var(--acc);color:#fff}
 .topbar .iconbtn.muted{opacity:.48;color:#7f93b0}
 .topbar .clock{min-width:48px;text-align:right;font:700 15px Orbitron,sans-serif;letter-spacing:.08em;color:#d6e6f8}
 
@@ -956,26 +957,48 @@ const GLYPH_SVG = {
   triangle: '<svg viewBox="0 0 12 12"><path d="M6 1.8L10.4 9.7H1.6z"/></svg>',
   lbracket: '<svg viewBox="0 0 12 12"><path d="M7.5 1.5H4.5v9h3"/></svg>',
   rbracket: '<svg viewBox="0 0 12 12"><path d="M4.5 1.5h3v9h-3"/></svg>',
+  menu: '<svg viewBox="0 0 12 12"><path d="M2.5 3.5h7M2.5 6h7M2.5 8.5h7"/></svg>',
 };
 function promptGlyph(kind) {
   const m = promptMode();
   if (m === "keyboard") {
-    const map = {a: "ENTER", b: "ESC", x: "X", y: "Y", lb: GLYPH_SVG.lbracket, rb: GLYPH_SVG.rbracket, del: "DEL"};
+    const map = {a: "ENTER", b: "ESC", x: "X", y: "Y", lb: GLYPH_SVG.lbracket, rb: GLYPH_SVG.rbracket, del: "DEL", menu: "TAB"};
     return `<i class="btn key">${map[kind] || kind.toUpperCase()}</i>`;
   }
   if (m === "playstation") {
-    const map = {a: [GLYPH_SVG.cross, "x"], b: [GLYPH_SVG.circle, "b"], x: [GLYPH_SVG.square, "x"], y: [GLYPH_SVG.triangle, "a"], lb: ["L1", "sh"], rb: ["R1", "sh"], del: [GLYPH_SVG.triangle, "a"]};
+    const map = {a: [GLYPH_SVG.cross, "x"], b: [GLYPH_SVG.circle, "b"], x: [GLYPH_SVG.square, "x"], y: [GLYPH_SVG.triangle, "a"], lb: ["L1", "sh"], rb: ["R1", "sh"], del: [GLYPH_SVG.triangle, "a"], menu: ["OPTIONS", "sh"]};
     const [lbl, cls] = map[kind] || [kind, "sh"];
     return `<i class="btn ${cls}">${lbl}</i>`;
   }
   if (m === "switch") {
-    const map = {a: ["B", "a"], b: ["A", "b"], x: ["Y", "x"], y: ["X", "y"], lb: ["L", "sh"], rb: ["R", "sh"], del: ["X", "y"]};
+    const map = {a: ["B", "a"], b: ["A", "b"], x: ["Y", "x"], y: ["X", "y"], lb: ["L", "sh"], rb: ["R", "sh"], del: ["X", "y"], menu: ["+", "sh"]};
     const [lbl, cls] = map[kind] || [kind, "sh"];
     return `<i class="btn ${cls}">${lbl}</i>`;
   }
-  const map = {a: ["A", "a"], b: ["B", "b"], x: ["X", "x"], y: ["Y", "y"], lb: ["LB", "sh"], rb: ["RB", "sh"], del: ["Y", "y"]};
+  const map = {a: ["A", "a"], b: ["B", "b"], x: ["X", "x"], y: ["Y", "y"], lb: ["LB", "sh"], rb: ["RB", "sh"], del: ["Y", "y"], menu: [GLYPH_SVG.menu, "sh"]};
   const [lbl, cls] = map[kind] || [kind, "sh"];
   return `<i class="btn ${cls}">${lbl}</i>`;
+}
+
+// Index of the controller-focused top bar item, or -1 when the top bar isn't focused.
+let topFocus = -1;
+function topItems() {
+  const bar = $(`#s-${screen} .topbar`);
+  return bar ? [...bar.querySelectorAll("[data-go],button[data-act]")] : [];
+}
+function paintTopFocus() {
+  $$(".topbar .padfocus").forEach(el => el.classList.remove("padfocus"));
+  const items = topItems();
+  if (topFocus >= items.length) topFocus = items.length - 1;
+  if (topFocus >= 0) items[topFocus].classList.add("padfocus");
+}
+function openTopMenu() {
+  const items = topItems();
+  if (!items.length) return;
+  const cur = items.findIndex(el => el.classList.contains("on"));
+  topFocus = cur >= 0 ? cur : 0;
+  SFX.play("tab");
+  paintTopFocus();
 }
 
 let lastUpdStatus = "";
@@ -1020,6 +1043,7 @@ function renderTopbars() {
         <span class="clock">${currentClock()}</span>
       </div>`;
   });
+  paintTopFocus();
 }
 
 // ---------------------------------------------------------------- 1. TITLE SCREEN
@@ -1168,6 +1192,7 @@ function renderColl() {
     <button class="hact" data-go="mis">${promptGlyph("x")}Briefing</button>
     <button class="hact" data-act="era-prev">${promptGlyph("lb")}</button>
     <button class="hact" data-act="era-next">${promptGlyph("rb")}Era</button>
+    <button class="hact" data-act="top-menu">${promptGlyph("menu")}Menu</button>
     <button class="hact sp" data-go="title">${promptGlyph("b")}Title</button>`;
 }
 
@@ -1282,6 +1307,7 @@ function renderMis() {
     <button class="hact" data-primary="${prim.kind}">${promptGlyph("a")}${prim.kind === "play" ? "Sortie" : "Action"}</button>
     <button class="hact" data-act="open-game-settings">${promptGlyph("x")}Settings</button>
     <button class="hact" data-act="open-game-mods">${promptGlyph("y")}Mods</button>
+    <button class="hact" data-act="top-menu">${promptGlyph("menu")}Menu</button>
     <button class="hact sp" data-go="coll">${promptGlyph("b")}Collection</button>`;
 }
 
@@ -1402,6 +1428,7 @@ function renderMods() {
 
   $("#mods-hints").innerHTML = `
     <button class="hact" data-go="settings">${promptGlyph("x")}Settings</button>
+    <button class="hact" data-act="top-menu">${promptGlyph("menu")}Menu</button>
     <button class="hact sp" data-go="coll">${promptGlyph("b")}Collection</button>`;
 }
 
@@ -1511,6 +1538,7 @@ function renderSettings() {
   $("#set-hints").innerHTML = `
     <span>${promptGlyph("lb")}${promptGlyph("rb")}Switch Tab</span>
     <button class="hact" data-act="reset-row">${promptGlyph("del")}Default</button>
+    <button class="hact" data-act="top-menu">${promptGlyph("menu")}Menu</button>
     <button class="hact sp" data-go="coll">${promptGlyph("b")}Collection</button>`;
 }
 
@@ -1563,6 +1591,7 @@ function goScreen(next) {
   if (next !== screen) SFX.play(next === "coll" && screen !== "title" ? "back" : "confirm");
   screen = next;
   bindingKey = null;
+  topFocus = -1;
   history.replaceState(null, "", "#" + next);
   render();
 }
@@ -1684,6 +1713,8 @@ document.addEventListener("click", async e => {
   if (!S) return;
   lastInputKind = "keyboard";
 
+  if (topFocus >= 0 && !e.target.closest("[data-act='top-menu']")) { topFocus = -1; paintTopFocus(); }
+
   if (screen === "title" && !e.target.closest("#modal-discs")) {
     goScreen("coll");
     return;
@@ -1756,6 +1787,7 @@ document.addEventListener("click", async e => {
   const act = actEl.dataset.act;
   const cur = S.titles[selIdx];
 
+  if (act === "top-menu") { openTopMenu(); return; }
   if (act === "nest-update") { SFX.play("confirm"); toast("Downloading NEST update...", false, 3000); post("nest/update/install"); }
   else if (act === "nest-restart") { SFX.play("confirm"); toast("Restarting NEST...", false, 8000); post("nest/restart"); }
   else if (act === "open-discs") { discModalOpen = true; SFX.play("confirm"); renderDiscModal(); }
@@ -1907,6 +1939,27 @@ function handleNav(action) {
     if (action === "select" || action === "back") goScreen("coll");
     return;
   }
+  if (topFocus >= 0) {
+    const items = topItems();
+    if (action === "left" || action === "right") {
+      topFocus = (topFocus + (action === "right" ? 1 : -1) + items.length) % items.length;
+      SFX.play("move");
+      paintTopFocus();
+    } else if (action === "select" && items[topFocus]) {
+      const el = items[topFocus], kind = lastInputKind;
+      topFocus = -1;
+      paintTopFocus();
+      el.click();
+      lastInputKind = kind; // the click handler assumes mouse/keyboard
+      render();
+    } else if (action === "back" || action === "menu" || action === "down") {
+      topFocus = -1;
+      SFX.play("back");
+      paintTopFocus();
+    }
+    return;
+  }
+  if (action === "menu") { openTopMenu(); return; }
   if (screen === "coll") {
     if (action === "down" || action === "right") { selIdx = (selIdx + 1) % S.titles.length; SFX.play("move"); render(); }
     else if (action === "up" || action === "left") { selIdx = (selIdx - 1 + S.titles.length) % S.titles.length; SFX.play("move"); render(); }
@@ -1977,6 +2030,7 @@ addEventListener("keydown", e => {
     x: "briefing", X: "briefing", y: "secondary", Y: "secondary", Delete: "secondary",
     "[": "lb", PageUp: "lb", q: "lb", Q: "lb",
     "]": "rb", PageDown: "rb", e: "rb", E: "rb",
+    Tab: "menu",
   };
   const act = map[e.key];
   if (!act) return;
@@ -1986,7 +2040,7 @@ addEventListener("keydown", e => {
 });
 
 // Gamepad polling
-const PAD = {up: [12], down: [13], left: [14], right: [15], select: [0], back: [1], briefing: [2], secondary: [3], lb: [4], rb: [5]};
+const PAD = {up: [12], down: [13], left: [14], right: [15], select: [0], back: [1], briefing: [2], secondary: [3], lb: [4], rb: [5], menu: [9]};
 const held = {};
 function detectPadStyle(id) {
   const s = String(id || "").toLowerCase();
