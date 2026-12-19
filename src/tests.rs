@@ -819,7 +819,7 @@ fn test_server_auth_state_covers_and_music() {
         .starts_with("/api/cover/ac2"));
     assert_eq!(ac2["has_custom_cover"], false);
 
-    for gid in ["ac1", "ac2", "aa", "ac3", "sl", "nb", "lr"] {
+    for gid in ["ac1", "ac2", "aa", "ac3", "sl", "nb", "lr", "pp", "moa", "nx", "ff"] {
         let entry = titles.iter().find(|t| t["id"] == gid).unwrap();
         assert!(entry["cover_url"]
             .as_str()
@@ -833,11 +833,13 @@ fn test_server_auth_state_covers_and_music() {
     assert_eq!(header_from_raw(&head, "Content-Type").as_deref(), Some("image/png"));
     assert_eq!(img, b"\x89PNG\r\n\x1a\nFAKEPNG");
 
-    // Embedded cover fallback serves real PNG bytes
-    let (status, head, aa_img) = http_request(port, "GET", "/api/cover/aa", &[], &[]);
-    assert_eq!(status, 200);
-    assert_eq!(header_from_raw(&head, "Content-Type").as_deref(), Some("image/png"));
-    assert!(aa_img.starts_with(b"\x89PNG\r\n\x1a\n"));
+    // Embedded cover fallback serves real WebP bytes (ac2 has the override above)
+    for gid in ["ac1", "pp", "moa", "aa", "ac3", "sl", "nx", "nb", "ff", "lr"] {
+        let (status, head, img) = http_request(port, "GET", &format!("/api/cover/{gid}"), &[], &[]);
+        assert_eq!(status, 200, "{gid}");
+        assert_eq!(header_from_raw(&head, "Content-Type").as_deref(), Some("image/webp"), "{gid}");
+        assert!(img.starts_with(b"RIFF") && &img[8..12] == b"WEBP", "{gid}");
+    }
 
     // All 11 embedded preview tracks serve OggS
     for gid in ["ac1", "pp", "moa", "ac2", "aa", "ac3", "sl", "nx", "nb", "ff", "lr"] {

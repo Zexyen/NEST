@@ -54,13 +54,17 @@ pub fn static_asset(path: &str) -> Option<(&'static [u8], &'static str)> {
 
 pub fn bundled_cover(game_id: &str) -> Option<(&'static [u8], &'static str)> {
     match game_id {
-        "ac1" => Some((include_bytes!("../assets/ui/covers/ac1.png"), "image/png")),
-        "ac2" => Some((include_bytes!("../assets/ui/covers/ac2.png"), "image/png")),
-        "aa" => Some((include_bytes!("../assets/ui/covers/aa.png"), "image/png")),
-        "ac3" => Some((include_bytes!("../assets/ui/covers/ac3.png"), "image/png")),
-        "sl" => Some((include_bytes!("../assets/ui/covers/sl.png"), "image/png")),
-        "nb" => Some((include_bytes!("../assets/ui/covers/nb.png"), "image/png")),
-        "lr" => Some((include_bytes!("../assets/ui/covers/lr.png"), "image/png")),
+        "ac1" => Some((include_bytes!("../assets/ui/covers/ac1.webp"), "image/webp")),
+        "ac2" => Some((include_bytes!("../assets/ui/covers/ac2.webp"), "image/webp")),
+        "aa" => Some((include_bytes!("../assets/ui/covers/aa.webp"), "image/webp")),
+        "ac3" => Some((include_bytes!("../assets/ui/covers/ac3.webp"), "image/webp")),
+        "sl" => Some((include_bytes!("../assets/ui/covers/sl.webp"), "image/webp")),
+        "nb" => Some((include_bytes!("../assets/ui/covers/nb.webp"), "image/webp")),
+        "lr" => Some((include_bytes!("../assets/ui/covers/lr.webp"), "image/webp")),
+        "pp" => Some((include_bytes!("../assets/ui/covers/pp.webp"), "image/webp")),
+        "moa" => Some((include_bytes!("../assets/ui/covers/moa.webp"), "image/webp")),
+        "nx" => Some((include_bytes!("../assets/ui/covers/nx.webp"), "image/webp")),
+        "ff" => Some((include_bytes!("../assets/ui/covers/ff.webp"), "image/webp")),
         _ => None,
     }
 }
