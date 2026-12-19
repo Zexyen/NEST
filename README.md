@@ -14,6 +14,14 @@ Launcher for the PlayStation 1, PlayStation 2, and PlayStation Portable *Armored
 
 ## Quick start
 
+Prebuilt releases for **Linux** (`.AppImage` and `.tar.gz`) and **Windows** (`.zip`) bundle a self-contained **Python 3.14** runtime — no Python installation or third-party packages required.
+
+- **Linux (AppImage):** make `NEST-*-linux-x64.AppImage` executable and run it.
+- **Linux (portable):** extract `NEST-*-linux-x64.tar.gz` and run `./run.sh`.
+- **Windows (portable):** extract `NEST-*-windows-x64.zip` and run `NEST.bat`.
+
+### Running from source
+
 Requires **Python 3.10+** (standard library only, no third-party dependencies).
 
 ```bash

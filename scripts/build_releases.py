@@ -1,22 +1,23 @@
 #!/usr/bin/env python3
-"""Build all NEST Program release artifacts (Linux AppImage, Linux tar.gz, Windows zip).
+"""Build all self-contained NEST Program release artifacts (bundled Python 3.14).
 
-Usage:
-    python3 scripts/build_releases.py
-    python3 scripts/build_releases.py --version 0.1.0 --out-dir dist
+Produces:
+  - NEST-<version>-linux-x64.AppImage
+  - NEST-<version>-linux-x64.tar.gz
+  - NEST-<version>-windows-x64.zip
+  - SHA256SUMS.txt
 """
 
 from __future__ import annotations
 
 import argparse
-import hashlib
 import io
 import os
 import platform
-import shutil
 import stat
 import sys
 import tarfile
+import tempfile
 import time
 import zipfile
 from pathlib import Path
@@ -31,63 +32,41 @@ import build_appimage as appimage_mod  # noqa: E402
 LINUX_RUN_SH = """#!/bin/sh
 set -eu
 HERE="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+unset PYTHONHOME
+unset PYTHONPATH
 export PYTHONDONTWRITEBYTECODE=1
 
-PY=""
-for cand in python3 python3.14 python3.13 python3.12 python3.11 python3.10; do
-    if command -v "$cand" >/dev/null 2>&1; then
-        if "$cand" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)' 2>/dev/null; then
-            PY="$cand"
+if [ -z "${SSL_CERT_FILE:-}" ] && [ ! -r /etc/ssl/certs/ca-bundle.crt ]; then
+    for ca in /etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt /etc/ssl/cert.pem; do
+        if [ -r "$ca" ]; then
+            export SSL_CERT_FILE="$ca"
             break
         fi
-    fi
-done
-
-if [ -z "$PY" ]; then
-    echo "NEST requires Python 3.10 or newer on PATH." >&2
-    exit 1
+    done
 fi
 
-exec "$PY" -B "$HERE/nest.py" "$@"
+exec "$HERE/python/bin/python3.14" -s -E -B "$HERE/nest.py" "$@"
 """
 
 WINDOWS_BAT = (
     "@echo off\r\n"
     "setlocal\r\n"
-    "set \"PYTHONDONTWRITEBYTECODE=1\"\r\n"
     "set \"HERE=%~dp0\"\r\n"
-    "where pyw >nul 2>nul\r\n"
-    "if %errorlevel%==0 (\r\n"
-    "  start \"\" pyw -3 -B \"%HERE%nest.py\" %*\r\n"
+    "set \"PYTHONHOME=\"\r\n"
+    "set \"PYTHONPATH=\"\r\n"
+    "set \"PYTHONDONTWRITEBYTECODE=1\"\r\n"
+    "if exist \"%HERE%python\\pythonw.exe\" (\r\n"
+    "  start \"\" \"%HERE%python\\pythonw.exe\" -s -E -B \"%HERE%nest.py\" %*\r\n"
     "  exit /b 0\r\n"
     ")\r\n"
-    "where pythonw >nul 2>nul\r\n"
-    "if %errorlevel%==0 (\r\n"
-    "  start \"\" pythonw -B \"%HERE%nest.py\" %*\r\n"
-    "  exit /b 0\r\n"
-    ")\r\n"
-    "where py >nul 2>nul\r\n"
-    "if %errorlevel%==0 (\r\n"
-    "  py -3 -B \"%HERE%nest.py\" %*\r\n"
+    "if exist \"%HERE%python\\python.exe\" (\r\n"
+    "  \"%HERE%python\\python.exe\" -s -E -B \"%HERE%nest.py\" %*\r\n"
     "  exit /b %errorlevel%\r\n"
     ")\r\n"
-    "where python >nul 2>nul\r\n"
-    "if %errorlevel%==0 (\r\n"
-    "  python -B \"%HERE%nest.py\" %*\r\n"
-    "  exit /b %errorlevel%\r\n"
-    ")\r\n"
-    "echo NEST requires Python 3.10 or newer on PATH.\r\n"
+    "echo Bundled Python runtime not found under \"%HERE%python\\\".\r\n"
     "pause\r\n"
     "exit /b 1\r\n"
 )
-
-
-def sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def iter_payload_files() -> list[tuple[Path, str, int]]:
@@ -123,7 +102,7 @@ def iter_payload_files() -> list[tuple[Path, str, int]]:
     return entries
 
 
-def build_tar_gz(version: str, out_path: Path, arch_suffix: str) -> Path:
+def build_tar_gz(version: str, out_path: Path, arch_suffix: str, linux_py_dir: Path) -> Path:
     top = f"NEST-{version}-linux-{arch_suffix}"
     entries = iter_payload_files()
     now = int(time.time())
@@ -146,11 +125,32 @@ def build_tar_gz(version: str, out_path: Path, arch_suffix: str) -> Path:
         for src, rel, mode in entries:
             add_bytes(rel, src.read_bytes(), mode)
 
+        # Bundle trimmed Python 3.14 runtime (preserving symlinks)
+        for root, dirs, files in os.walk(linux_py_dir, followlinks=False):
+            dirs.sort()
+            files.sort()
+            root_path = Path(root)
+            for name in files + [d for d in dirs if (root_path / d).is_symlink()]:
+                p = root_path / name
+                rel = "python/" + p.relative_to(linux_py_dir).as_posix()
+                if p.is_symlink():
+                    info = tarfile.TarInfo(f"{top}/{rel}")
+                    info.type = tarfile.SYMTYPE
+                    info.linkname = os.readlink(p)
+                    info.mtime = now
+                    info.uid = 0
+                    info.gid = 0
+                    tf.addfile(info)
+                elif p.is_file():
+                    st = p.stat()
+                    mode = 0o755 if (st.st_mode & stat.S_IXUSR) else 0o644
+                    add_bytes(rel, p.read_bytes(), mode)
+
     print(f"Built {out_path} ({out_path.stat().st_size / 1e6:.2f} MB)")
     return out_path
 
 
-def build_windows_zip(version: str, out_path: Path) -> Path:
+def build_windows_zip(version: str, out_path: Path, win_py_dir: Path) -> Path:
     top = f"NEST-{version}-windows-x64"
     entries = iter_payload_files()
     now = time.localtime()[:6]
@@ -172,12 +172,22 @@ def build_windows_zip(version: str, out_path: Path) -> Path:
                 data = data.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
             add_bytes(rel, data, is_exec=bool(mode & stat.S_IXUSR))
 
+        for root, dirs, files in os.walk(win_py_dir):
+            dirs.sort()
+            files.sort()
+            root_path = Path(root)
+            for name in files:
+                p = root_path / name
+                rel = "python/" + p.relative_to(win_py_dir).as_posix()
+                is_exec = p.suffix.lower() in (".exe", ".dll", ".pyd")
+                add_bytes(rel, p.read_bytes(), is_exec=is_exec)
+
     print(f"Built {out_path} ({out_path.stat().st_size / 1e6:.2f} MB)")
     return out_path
 
 
 def write_checksums(paths: list[Path], out_dir: Path) -> Path:
-    lines = [f"{sha256_file(p)}  {p.name}" for p in sorted(paths, key=lambda x: x.name)]
+    lines = [f"{appimage_mod.sha256_file(p)}  {p.name}" for p in sorted(paths, key=lambda x: x.name)]
     sha_path = out_dir / "SHA256SUMS.txt"
     sha_path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     print(f"Wrote {sha_path}:")
@@ -187,7 +197,7 @@ def write_checksums(paths: list[Path], out_dir: Path) -> Path:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="Build all NEST Program release packages")
+    parser = argparse.ArgumentParser(description="Build all self-contained NEST Program release packages")
     parser.add_argument("--version", default=appimage_mod.read_version(), help="release version string")
     parser.add_argument("--arch", default=platform.machine() or "x86_64", help="Linux AppImage ARCH")
     parser.add_argument("--out-dir", default=str(REPO / "dist"), help="output directory for release artifacts")
@@ -202,13 +212,16 @@ def main(argv=None) -> int:
     targz_path = out_dir / f"NEST-{args.version}-linux-{arch_suffix}.tar.gz"
     winzip_path = out_dir / f"NEST-{args.version}-windows-x64.zip"
 
-    # Ensure packaging icon exists before collecting tar/zip payloads
     appimage_mod.ensure_icon_png()
-
     tool = appimage_mod.find_appimagetool(args.appimagetool)
-    appimage_mod.build_appimage(args.version, appimage_path, tool, args.arch)
-    build_tar_gz(args.version, targz_path, arch_suffix)
-    build_windows_zip(args.version, winzip_path)
+
+    with tempfile.TemporaryDirectory(prefix="nest-release-py-") as tmp:
+        linux_py = appimage_mod.stage_linux_python(Path(tmp) / "python-linux")
+        win_py = appimage_mod.stage_windows_python(Path(tmp) / "python-win")
+        appimage_mod.build_appimage(args.version, appimage_path, tool, args.arch, linux_py_dir=linux_py)
+        build_tar_gz(args.version, targz_path, arch_suffix, linux_py_dir=linux_py)
+        build_windows_zip(args.version, winzip_path, win_py_dir=win_py)
+
     write_checksums([appimage_path, targz_path, winzip_path], out_dir)
     return 0
 

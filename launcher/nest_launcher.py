@@ -43,7 +43,7 @@ if HERE not in sys.path:
 
 import disc as disc_mod  # noqa: E402
 
-NEST_VERSION = "0.1.0"
+NEST_VERSION = "0.1.1"
 PLATFORM = "windows" if sys.platform == "win32" else "linux" if sys.platform.startswith("linux") else "darwin" if sys.platform == "darwin" else "other"
 HEADER = "# The PC port's settings (PC SETTINGS in the main menu).\n"
 MAX_BODY = 128 * 1024
