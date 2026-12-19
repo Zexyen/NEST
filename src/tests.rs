@@ -928,6 +928,11 @@ fn test_play_game_api_launches_detached_and_closes_server() {
     let data: Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(data["ok"], true);
     assert_eq!(data["closing"], true);
+    // The server sets exit just after it sends the response.
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while !server.exit.load(Ordering::SeqCst) && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+    }
     assert!(server.exit.load(Ordering::SeqCst));
 
     let deadline = Instant::now() + Duration::from_secs(2);

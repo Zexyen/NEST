@@ -301,20 +301,14 @@ impl SelfUpdate {
             s.status = "verifying".into();
             s.message = "Verifying SHA-256 checksum...".into();
         });
-        let mut expected = rel.sha256.clone();
+        // GitHub publishes a sha256 digest for every release asset. We are about to replace our
+        // own executable, so an asset without one is refused.
+        let expected = &rel.sha256;
         if expected.is_empty() {
-            let sums_url = if token.is_empty() { rel.checksums_url.as_deref() } else { rel.checksums_api.as_deref().or(rel.checksums_url.as_deref()) };
-            if let Some(sums_url) = sums_url {
-                let raw = releases::github_get_bytes(sums_url, &ua, false, 10, &token, None)?;
-                expected = releases::parse_sha256sums(&String::from_utf8_lossy(&raw), asset);
-            }
-        }
-        // We are about to replace our own executable, so an unverifiable package is refused.
-        if expected.is_empty() {
-            return Err("Release has no SHA-256 checksum to verify against.".into());
+            return Err("GitHub did not report a SHA-256 digest for this package.".into());
         }
         let actual: String = Sha256::digest(&data).iter().map(|b| format!("{b:02x}")).collect();
-        if !actual.eq_ignore_ascii_case(&expected) {
+        if !actual.eq_ignore_ascii_case(expected) {
             return Err("SHA-256 checksum mismatch. The download may be corrupted.".into());
         }
 

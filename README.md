@@ -26,7 +26,7 @@ NEST checks `Zexyen/NEST` releases on startup (unless `--no-update-check` is pas
 
 ### Releasing
 
-Bump `version` in `Cargo.toml`, commit, then push a matching tag (`git tag v0.2.0 && git push origin v0.2.0`). `.github/workflows/release.yml` runs the tests, builds the Linux AppImage and tarball and the Windows zip, writes `SHA256SUMS.txt` and publishes the GitHub release.
+Bump `version` in `Cargo.toml`, commit, then push a matching tag (`git tag v0.2.0 && git push origin v0.2.0`). `.github/workflows/release.yml` runs the tests, builds the Linux AppImage and tarball and the Windows zip and publishes the GitHub release.
 
 ### Building from source
 
