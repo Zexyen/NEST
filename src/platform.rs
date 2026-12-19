@@ -420,43 +420,6 @@ pub fn pick_folder(title: &str) -> Option<String> {
     }
 }
 
-pub fn find_browser() -> Option<PathBuf> {
-    for name in [
-        "chromium",
-        "chromium-browser",
-        "google-chrome",
-        "google-chrome-stable",
-        "brave",
-        "brave-browser",
-        "microsoft-edge",
-        "microsoft-edge-stable",
-        "msedge",
-    ] {
-        if let Some(p) = which(name) {
-            return Some(p);
-        }
-    }
-    #[cfg(windows)]
-    {
-        for var in ["ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"] {
-            if let Some(root) = env::var_os(var) {
-                let root = PathBuf::from(root);
-                for rel in [
-                    r"Microsoft\Edge\Application\msedge.exe",
-                    r"Google\Chrome\Application\chrome.exe",
-                    r"BraveSoftware\Brave-Browser\Application\brave.exe",
-                ] {
-                    let cand = root.join(rel);
-                    if cand.is_file() {
-                        return Some(cand);
-                    }
-                }
-            }
-        }
-    }
-    None
-}
-
 fn parse_wxh_after(s: &str) -> Option<(u32, u32)> {
     // Parse leading "<W>x<H>+" token
     let plus = s.find('+')?;
@@ -550,24 +513,40 @@ pub fn initial_window_size(screen_size: Option<(u32, u32)>) -> (u32, u32) {
     (w, h)
 }
 
-pub fn generate_token() -> String {
-    let mut buf = [0u8; 24];
-    getrandom::getrandom(&mut buf).expect("CSPRNG failure");
-    // URL-safe base64 without padding (matches Python secrets.token_urlsafe(24))
-    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-    let mut out = String::with_capacity(32);
-    for chunk in buf.chunks_exact(3) {
-        let n = ((chunk[0] as u32) << 16) | ((chunk[1] as u32) << 8) | (chunk[2] as u32);
-        out.push(TABLE[((n >> 18) & 63) as usize] as char);
-        out.push(TABLE[((n >> 12) & 63) as usize] as char);
-        out.push(TABLE[((n >> 6) & 63) as usize] as char);
-        out.push(TABLE[(n & 63) as usize] as char);
-    }
-    out
-}
-
 pub fn sha256_hex(data: &[u8]) -> String {
     use sha2::{Digest, Sha256};
     let digest = Sha256::digest(data);
     digest.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Local wall-clock hours and minutes, for the top bar clock.
+pub fn local_hm() -> (u32, u32) {
+    #[cfg(unix)]
+    {
+        let now = unsafe { libc::time(std::ptr::null_mut()) };
+        let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+        unsafe { libc::localtime_r(&now, &mut tm) };
+        (tm.tm_hour as u32, tm.tm_min as u32)
+    }
+    #[cfg(windows)]
+    {
+        #[repr(C)]
+        struct SystemTime {
+            year: u16,
+            month: u16,
+            dow: u16,
+            day: u16,
+            hour: u16,
+            minute: u16,
+            second: u16,
+            ms: u16,
+        }
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GetLocalTime(st: *mut SystemTime);
+        }
+        let mut st: SystemTime = unsafe { std::mem::zeroed() };
+        unsafe { GetLocalTime(&mut st) };
+        (st.hour as u32, st.minute as u32)
+    }
 }

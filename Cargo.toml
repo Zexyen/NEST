@@ -10,16 +10,20 @@ name = "nest"
 path = "src/main.rs"
 
 [dependencies]
+eframe = { version = "0.38.1", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
+# Same egui as eframe; only turns on the bundled symbol font (✓ ▶ ⬇ ♪ ⚙).
+egui = { version = "0.38.1", default-features = false, features = ["monochrome_emoji_fonts"] }
 flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
 getrandom = "0.2"
+gilrs = "0.11.2"
+image = { version = "0.25.10", default-features = false, features = ["webp", "png", "jpeg"] }
 lzma-rs = "0.3"
+rodio = { version = "0.23.0", default-features = false, features = ["playback", "vorbis", "mp3", "flac", "wav"] }
 ruzstd = "0.7"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 sha2 = "0.10"
-subtle = "2.6"
 tar = "0.4"
-tiny_http = "0.12"
 ureq = { version = "2.12", default-features = false, features = ["tls", "gzip"] }
 zip = { version = "2.4", default-features = false, features = ["deflate"] }
 

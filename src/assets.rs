@@ -1,56 +1,17 @@
-//! Embedded UI assets, catalog, settings schema, covers, and preview music.
+//! Embedded catalog, settings schema, fonts, images, covers and preview music.
 
 pub const CATALOG_JSON: &str = include_str!("../assets/catalog.json");
 pub const SETTINGS_JSON: &str = include_str!("../assets/settings.json");
 
-pub fn static_asset(path: &str) -> Option<(&'static [u8], &'static str)> {
-    match path {
-        "/" | "/index.html" => Some((
-            include_bytes!("../assets/ui/index.html"),
-            "text/html; charset=utf-8",
-        )),
-        "/covers.js" => Some((
-            include_bytes!("../assets/ui/covers.js"),
-            "application/javascript; charset=utf-8",
-        )),
-        "/fontsvar.js" => Some((
-            include_bytes!("../assets/ui/fontsvar.js"),
-            "application/javascript; charset=utf-8",
-        )),
-        "/img/phobos-patch.png" => Some((
-            include_bytes!("../assets/ui/img/phobos-patch.png"),
-            "image/png",
-        )),
-        "/img/deimos-patch.png" => Some((
-            include_bytes!("../assets/ui/img/deimos-patch.png"),
-            "image/png",
-        )),
-        "/fonts/orbitron-700.woff2" => Some((
-            include_bytes!("../assets/ui/fonts/orbitron-700.woff2"),
-            "font/woff2",
-        )),
-        "/fonts/orbitron-900.woff2" => Some((
-            include_bytes!("../assets/ui/fonts/orbitron-900.woff2"),
-            "font/woff2",
-        )),
-        "/fonts/rajdhani-500.woff2" => Some((
-            include_bytes!("../assets/ui/fonts/rajdhani-500.woff2"),
-            "font/woff2",
-        )),
-        "/fonts/rajdhani-600.woff2" => Some((
-            include_bytes!("../assets/ui/fonts/rajdhani-600.woff2"),
-            "font/woff2",
-        )),
-        "/fonts/rajdhani-700.woff2" => Some((
-            include_bytes!("../assets/ui/fonts/rajdhani-700.woff2"),
-            "font/woff2",
-        )),
-        "/icon.svg" => Some((include_bytes!("../packaging/nest.svg"), "image/svg+xml")),
-        "/icon.png" => Some((include_bytes!("../packaging/nest.png"), "image/png")),
-        "/favicon.ico" => Some((include_bytes!("../packaging/nest.ico"), "image/x-icon")),
-        _ => None,
-    }
-}
+pub const FONT_ORBITRON_700: &[u8] = include_bytes!("../assets/fonts/orbitron-700.ttf");
+pub const FONT_ORBITRON_900: &[u8] = include_bytes!("../assets/fonts/orbitron-900.ttf");
+pub const FONT_RAJDHANI_500: &[u8] = include_bytes!("../assets/fonts/rajdhani-500.ttf");
+pub const FONT_RAJDHANI_600: &[u8] = include_bytes!("../assets/fonts/rajdhani-600.ttf");
+pub const FONT_RAJDHANI_700: &[u8] = include_bytes!("../assets/fonts/rajdhani-700.ttf");
+
+pub const ICON_PNG: &[u8] = include_bytes!("../packaging/nest.png");
+pub const PHOBOS_PATCH_PNG: &[u8] = include_bytes!("../assets/ui/img/phobos-patch.png");
+pub const DEIMOS_PATCH_PNG: &[u8] = include_bytes!("../assets/ui/img/deimos-patch.png");
 
 pub fn bundled_cover(game_id: &str) -> Option<(&'static [u8], &'static str)> {
     match game_id {

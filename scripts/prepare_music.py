@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Trim and fade a music track into a 30-second NEST preview clip (.ogg Opus).
+"""Trim and fade a music track into a 30-second NEST preview clip (.ogg Vorbis).
 
 Usage:
     python3 scripts/prepare_music.py <game_id> <input_audio> [--start 0] [--duration 30] [--fade-in 1.8] [--fade-out 2.8]
@@ -62,10 +62,9 @@ def prepare_track(
     if filters:
         cmd += ["-af", ",".join(filters)]
     cmd += [
-        "-c:a", "libopus",
+        # Vorbis, not Opus: the native GUI's audio decoder (rodio) has no Opus support.
+        "-c:a", "libvorbis",
         "-b:a", bitrate,
-        "-vbr", "on",
-        "-application", "audio",
         out_path,
     ]
     subprocess.run(cmd, check=True)
@@ -80,7 +79,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--duration", type=float, default=30.0, help="Clip length in seconds (default: 30)")
     parser.add_argument("--fade-in", type=float, default=1.8, help="Fade-in length in seconds (default: 1.8)")
     parser.add_argument("--fade-out", type=float, default=2.8, help="Fade-out length in seconds (default: 2.8)")
-    parser.add_argument("--bitrate", default="160k", help="Opus bitrate (default: 160k)")
+    parser.add_argument("--bitrate", default="160k", help="Vorbis bitrate (default: 160k)")
     args = parser.parse_args(argv)
 
     out = prepare_track(
