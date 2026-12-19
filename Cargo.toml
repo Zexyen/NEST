@@ -19,6 +19,7 @@ getrandom = "0.2"
 gilrs = "0.11.2"
 image = { version = "0.25.10", default-features = false, features = ["webp", "png", "jpeg"] }
 lzma-rs = "0.3"
+rfd = "0.18"
 rodio = { version = "0.23.0", default-features = false, features = ["playback", "vorbis", "mp3", "flac", "wav"] }
 ruzstd = "0.7"
 serde = { version = "1.0", features = ["derive"] }

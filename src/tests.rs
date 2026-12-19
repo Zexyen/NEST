@@ -844,3 +844,85 @@ fn test_self_update_package_extract_and_replace() {
     let picked = releases::select_release(&rels, "9.9.9", "NEST", "linux");
     assert!(!picked.update_available);
 }
+
+/// Round-trips a disc through a real `chdman` (set `CHDMAN`; skipped otherwise). The other CHD
+/// tests use images NEST builds itself, which can't catch differences from chdman's own output.
+#[test]
+fn test_real_chdman_images() {
+    let Ok(chdman) = std::env::var("CHDMAN") else { return };
+    let tmp = TempDir::new("chdman");
+    let elf: Vec<u8> = b"\x7fELF-fake-ac2-chd-payload".repeat(100);
+    let sha = platform::sha256_hex(&elf);
+    // Mixed content so chdman picks different codecs (and raw/self hunks) across the image.
+    let mut filler = Vec::new();
+    let mut x: u32 = 1;
+    for i in 0..(24 << 20) {
+        x = x.wrapping_mul(1664525).wrapping_add(1013904223);
+        filler.push(match (i >> 16) % 4 {
+            0 => 0,
+            1 => (x >> 24) as u8,
+            2 => b"ARMORED CORE "[i % 13],
+            _ => ((i as f32 / 40.0).sin() * 90.0) as i8 as u8,
+        });
+    }
+    let iso = build_synthetic_iso(&[
+        ("SYSTEM.CNF", b"BOOT2 = cdrom0:\\SLUS_200.14;1\r\nVER = 1.00\r\n"),
+        ("SLUS_200.14", &elf),
+        ("DATA.BIN", &filler),
+    ]);
+    let iso_path = tmp.path().join("ac2.iso");
+    fs::write(&iso_path, &iso).unwrap();
+    // A raw MODE2 bin/cue of the same data for createcd.
+    let mut bin = Vec::new();
+    for s in iso.chunks(2048) {
+        let mut raw = vec![0u8; 2352];
+        raw[..12].copy_from_slice(&SYNC);
+        raw[15] = 2;
+        raw[24..24 + s.len()].copy_from_slice(s);
+        bin.extend_from_slice(&raw);
+    }
+    fs::write(tmp.path().join("ac2.bin"), &bin).unwrap();
+    let cue = tmp.path().join("ac2.cue");
+    fs::write(&cue, "FILE \"ac2.bin\" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n").unwrap();
+
+    let cases: &[(&str, &Path, &[&str])] = &[
+        ("dvd-default", &iso_path, &["createdvd"]),
+        ("dvd-zstd", &iso_path, &["createdvd", "-c", "zstd"]),
+        ("dvd-flac", &iso_path, &["createdvd", "-c", "lzma,zlib,huff,flac"]),
+        ("dvd-none", &iso_path, &["createdvd", "-c", "none"]),
+        ("dvd-hs2048", &iso_path, &["createdvd", "-hs", "2048"]),
+        ("raw-default", &iso_path, &["createraw", "-hs", "4096", "-us", "2048"]),
+        ("cd-default", &cue, &["createcd"]),
+        ("cd-zstd", &cue, &["createcd", "-c", "cdzs,cdzl,cdfl"]),
+        ("cd-none", &cue, &["createcd", "-c", "none"]),
+    ];
+    let mut failed = Vec::new();
+    for (name, input, args) in cases {
+        let out = tmp.path().join(format!("{name}.chd"));
+        let st = Command::new(&chdman)
+            .args(*args)
+            .arg("-i")
+            .arg(input)
+            .arg("-o")
+            .arg(&out)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .unwrap();
+        assert!(st.success(), "chdman {name} failed");
+        let res = disc::check_disc(Some(&out), "PS2", Some("SLUS_200.14"), Some(&sha), &[]);
+        if res.status != "verified" {
+            failed.push(format!("{name}: {} {}", res.status, res.message));
+            continue;
+        }
+        // The whole image must read back byte for byte, not just the boot file.
+        let mut s = disc::open_image(&out).unwrap();
+        let mut back = Vec::new();
+        std::io::Read::read_to_end(&mut s, &mut back).unwrap();
+        if back.get(..iso.len()) != Some(&iso[..]) {
+            failed.push(format!("{name}: data mismatch ({} bytes read)", back.len()));
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+

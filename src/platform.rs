@@ -283,141 +283,31 @@ pub fn spawn_detached(exe: &Path, args: &[String], cwd: &Path) -> std::io::Resul
     cmd.spawn()
 }
 
+/// The desktop's own file dialog: the XDG portal on Linux (KDE, GNOME, Hyprland...; zenity
+/// only if no portal is running), the native dialog on Windows and macOS.
 pub fn pick_file(title: &str, kind: &str) -> Option<String> {
-    let (win_filter, zen_filter, kd_filter) = match kind {
-        "cover" => (
-            "Images (*.png;*.jpg;*.jpeg;*.webp)|*.png;*.jpg;*.jpeg;*.webp|All files (*.*)|*.*",
-            "Images | *.png *.PNG *.jpg *.JPG *.jpeg *.JPEG *.webp *.WEBP",
-            "*.png *.jpg *.jpeg *.webp|Images",
-        ),
-        "exe" => (
-            "Executables (*.exe)|*.exe|All files (*.*)|*.*",
-            "Executables | * *.AppImage",
-            "*|Executables",
-        ),
-        _ => (
-            "Disc images (*.iso;*.chd;*.bin;*.cue)|*.iso;*.chd;*.bin;*.cue|All files (*.*)|*.*",
-            "Disc images | *.iso *.ISO *.chd *.CHD *.bin *.BIN *.cue *.CUE",
-            "*.iso *.chd *.bin *.cue|Disc images",
-        ),
+    let (name, exts): (&str, &[&str]) = match kind {
+        "cover" => ("Images", &["png", "jpg", "jpeg", "webp"]),
+        "exe" if cfg!(windows) => ("Executables", &["exe"]),
+        "exe" => ("Executables", &[]),
+        _ => ("Disc images", &["iso", "chd", "bin", "cue"]),
     };
-
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        let esc = title.replace('\'', "''");
-        let script = format!(
-            "Add-Type -AssemblyName System.Windows.Forms;\
-             $o = New-Object System.Windows.Forms.Form -Property @{{TopMost=$true}};\
-             $d = New-Object System.Windows.Forms.OpenFileDialog;\
-             $d.Title = '{esc}';\
-             $d.Filter = '{win_filter}';\
-             if ($d.ShowDialog($o) -eq 'OK') {{ [Console]::OutputEncoding = [Text.Encoding]::UTF8; [Console]::Out.Write($d.FileName) }}"
-        );
-        let out = Command::new("powershell")
-            .args(["-NoProfile", "-STA", "-Command", &script])
-            .creation_flags(0x0800_0000)
-            .stdin(Stdio::null())
-            .output()
-            .ok()?;
-        let s = String::from_utf8_lossy(&out.stdout).trim_matches(['\r', '\n']).to_string();
-        return if out.status.success() && !s.is_empty() { Some(s) } else { None };
+    let mut d = rfd::FileDialog::new().set_title(title).set_directory(home_dir());
+    if !exts.is_empty() {
+        // Upper case too: Linux filters are case-sensitive.
+        let upper: Vec<String> = exts.iter().map(|e| e.to_ascii_uppercase()).collect();
+        let all: Vec<&str> = exts.iter().copied().chain(upper.iter().map(String::as_str)).collect();
+        d = d.add_filter(name, &all).add_filter("All files", &["*"]);
     }
-    #[cfg(target_os = "macos")]
-    {
-        let _ = (win_filter, zen_filter, kd_filter);
-        let out = Command::new("osascript")
-            .args(["-e", &format!("POSIX path of (choose file with prompt \"{title}\")")])
-            .stdin(Stdio::null())
-            .output()
-            .ok()?;
-        let s = String::from_utf8_lossy(&out.stdout).trim_matches(['\r', '\n']).to_string();
-        return if out.status.success() && !s.is_empty() { Some(s) } else { None };
-    }
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        let _ = win_filter;
-        if let Some(zen) = which("zenity") {
-            let out = Command::new(zen)
-                .args([
-                    "--file-selection",
-                    &format!("--title={title}"),
-                    &format!("--file-filter={zen_filter}"),
-                ])
-                .stdin(Stdio::null())
-                .output()
-                .ok()?;
-            let s = String::from_utf8_lossy(&out.stdout).trim_matches(['\r', '\n']).to_string();
-            return if out.status.success() && !s.is_empty() { Some(s) } else { None };
-        }
-        if let Some(kd) = which("kdialog") {
-            let home = home_dir().to_string_lossy().to_string();
-            let out = Command::new(kd)
-                .args(["--getopenfilename", &home, kd_filter, "--title", title])
-                .stdin(Stdio::null())
-                .output()
-                .ok()?;
-            let s = String::from_utf8_lossy(&out.stdout).trim_matches(['\r', '\n']).to_string();
-            return if out.status.success() && !s.is_empty() { Some(s) } else { None };
-        }
-        None
-    }
+    d.pick_file().map(|p| p.to_string_lossy().into_owned())
 }
 
 pub fn pick_folder(title: &str) -> Option<String> {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        let esc = title.replace('\'', "''");
-        let script = format!(
-            "Add-Type -AssemblyName System.Windows.Forms;\
-             $o = New-Object System.Windows.Forms.Form -Property @{{TopMost=$true}};\
-             $d = New-Object System.Windows.Forms.FolderBrowserDialog;\
-             $d.Description = '{esc}';\
-             if ($d.ShowDialog($o) -eq 'OK') {{ [Console]::OutputEncoding = [Text.Encoding]::UTF8; [Console]::Out.Write($d.SelectedPath) }}"
-        );
-        let out = Command::new("powershell")
-            .args(["-NoProfile", "-STA", "-Command", &script])
-            .creation_flags(0x0800_0000)
-            .stdin(Stdio::null())
-            .output()
-            .ok()?;
-        let s = String::from_utf8_lossy(&out.stdout).trim_matches(['\r', '\n']).to_string();
-        return if out.status.success() && !s.is_empty() { Some(s) } else { None };
-    }
-    #[cfg(target_os = "macos")]
-    {
-        let out = Command::new("osascript")
-            .args(["-e", &format!("POSIX path of (choose folder with prompt \"{title}\")")])
-            .stdin(Stdio::null())
-            .output()
-            .ok()?;
-        let s = String::from_utf8_lossy(&out.stdout).trim_matches(['\r', '\n']).to_string();
-        return if out.status.success() && !s.is_empty() { Some(s) } else { None };
-    }
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        if let Some(zen) = which("zenity") {
-            let out = Command::new(zen)
-                .args(["--file-selection", "--directory", &format!("--title={title}")])
-                .stdin(Stdio::null())
-                .output()
-                .ok()?;
-            let s = String::from_utf8_lossy(&out.stdout).trim_matches(['\r', '\n']).to_string();
-            return if out.status.success() && !s.is_empty() { Some(s) } else { None };
-        }
-        if let Some(kd) = which("kdialog") {
-            let home = home_dir().to_string_lossy().to_string();
-            let out = Command::new(kd)
-                .args(["--getexistingdirectory", &home, "--title", title])
-                .stdin(Stdio::null())
-                .output()
-                .ok()?;
-            let s = String::from_utf8_lossy(&out.stdout).trim_matches(['\r', '\n']).to_string();
-            return if out.status.success() && !s.is_empty() { Some(s) } else { None };
-        }
-        None
-    }
+    rfd::FileDialog::new()
+        .set_title(title)
+        .set_directory(home_dir())
+        .pick_folder()
+        .map(|p| p.to_string_lossy().into_owned())
 }
 
 fn parse_wxh_after(s: &str) -> Option<(u32, u32)> {

@@ -1425,7 +1425,7 @@ pub fn cue_data_file(cue_path: &Path) -> Result<PathBuf, DiscError> {
     )))
 }
 
-trait ReadSeek: Read + Seek {}
+pub(crate) trait ReadSeek: Read + Seek {}
 impl<T: Read + Seek> ReadSeek for T {}
 
 fn raw_data_offset(stream: &mut dyn ReadSeek) -> Result<Option<usize>, DiscError> {
@@ -1514,7 +1514,7 @@ impl Seek for RawSectorStream {
     }
 }
 
-fn open_image(path: &Path) -> Result<Box<dyn ReadSeek>, DiscError> {
+pub(crate) fn open_image(path: &Path) -> Result<Box<dyn ReadSeek>, DiscError> {
     let target = if path
         .extension()
         .and_then(|e| e.to_str())
