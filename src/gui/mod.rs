@@ -509,11 +509,11 @@ impl eframe::App for NestApp {
 /// Open the NEST window and run until it closes.
 pub fn run(l: Arc<NestLauncher>, opts: Options) -> Result<Outcome, String> {
     let (mut w, mut h) = crate::platform::initial_window_size(None);
-    // Snapshots render at a fixed size (default 1600x900) so they compare with references.
+    // Snapshots render at a fixed size (default 1280x720, the stage at 0.8x; Xvfb caps windows at 1280 wide) so they compare with references.
     if std::env::var_os("NEST_SNAPSHOT").is_some() {
         let spec = std::env::var("NEST_SNAPSHOT_STATE").unwrap_or_default();
         let size = spec.split(';').find_map(|kv| kv.trim().strip_prefix("size=").map(String::from));
-        (w, h) = size.as_deref().and_then(|s| s.split_once('x')).and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?))).unwrap_or((1600, 900));
+        (w, h) = size.as_deref().and_then(|s| s.split_once('x')).and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?))).unwrap_or((1280, 720));
     }
     let icon = eframe::icon_data::from_png_bytes(crate::assets::ICON_PNG).ok();
     let mut vp = egui::ViewportBuilder::default()
