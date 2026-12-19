@@ -15,7 +15,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
-MUSIC_DIR = os.path.join(REPO, "launcher", "ui", "music")
+MUSIC_DIR = os.path.join(REPO, "assets", "ui", "music")
 
 
 def prepare_track(

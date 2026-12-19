@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="affogato-token" content="{{TOKEN}}">
+<meta name="theme-color" content="#050d1c">
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
+<link rel="icon" type="image/png" sizes="256x256" href="/icon.png">
+<link rel="shortcut icon" href="/favicon.ico">
+<link rel="apple-touch-icon" href="/icon.png">
 <title>NEST Program</title>
 <style>
 @font-face{font-family:"Orbitron";font-weight:700;src:url(/fonts/orbitron-700.woff2) format("woff2")}
@@ -65,6 +70,7 @@ input{font:inherit;color:inherit}
 .topbar nav button.on:after{content:"";position:absolute;left:16px;right:16px;bottom:0;height:2px;background:var(--acc);box-shadow:0 0 12px var(--acc)}
 .topbar .right{margin-left:auto;display:flex;gap:18px;align-items:center;font:600 15px Rajdhani,sans-serif;letter-spacing:.12em;color:#c4d2e4}
 .topbar .pillbtn{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border:1px solid rgba(255,255,255,.16);background:rgba(8,18,34,.55);color:#dce8f8;font:700 13px Rajdhani,sans-serif;letter-spacing:.16em;text-transform:uppercase;border-radius:2px;transition:border-color .15s,background .15s}
+.topbar .pillbtn.upd{border-color:var(--acc);color:#fff;box-shadow:0 0 10px rgba(80,160,255,.25)}
 .topbar .pillbtn:hover{border-color:var(--acc);background:rgba(20,40,72,.75);color:#fff}
 .topbar .iconbtn{width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.14);border-radius:2px;color:#c4d2e4;font-size:16px;background:rgba(8,18,34,.45)}
 .topbar .iconbtn:hover{border-color:var(--acc);color:#fff}
@@ -214,7 +220,6 @@ input{font:inherit;color:inherit}
 .list .row{height:40px;width:100%;display:flex;align-items:center;gap:12px;padding:0 16px 0 12px;position:relative;cursor:pointer;transition:transform .2s}
 .list .row .m{font:700 12px Orbitron,sans-serif;color:#5d7090;width:44px;flex:none}
 .list .row .n{font:700 21px Rajdhani,sans-serif;letter-spacing:.04em;color:#c8d6e8;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.list .row .fav{color:#ffd23a;font-size:13px;flex:none}
 .list .row .y{font:600 14px Rajdhani,sans-serif;color:#6d84a3;letter-spacing:.1em;width:36px;text-align:right;flex:none}
 .list .row .st{width:8px;height:8px;border-radius:50%;flex:none}
 .list .row:hover:not(.sel) .n{color:#eaf3ff}
@@ -960,8 +965,28 @@ function promptGlyph(kind) {
   return `<i class="btn ${cls}">${lbl}</i>`;
 }
 
+let lastUpdStatus = "";
+function updatePill() {
+  const U = S.nest_update || {};
+  if (U.status !== lastUpdStatus) {
+    if (U.status === "error" && lastUpdStatus && lastUpdStatus !== "checking") toast(U.message, true, 7000);
+    if (U.status === "ready") toast(U.message, false, 7000);
+    lastUpdStatus = U.status;
+  }
+  if (U.available)
+    return `<button class="pillbtn upd" data-act="nest-update" title="${esc(U.message)}">${U.status === "error" ? "RETRY UPDATE" : "UPDATE"} v${esc(U.latest_version)}</button>`;
+  if (U.status === "ready")
+    return `<button class="pillbtn upd" data-act="nest-restart" title="${esc(U.message)}">RESTART TO UPDATE</button>`;
+  if (U.busy && U.status !== "checking") {
+    const pct = U.total ? Math.floor(U.downloaded * 100 / U.total) : 0;
+    return `<span class="pillbtn upd" title="${esc(U.message)}">UPDATING ${pct}%</span>`;
+  }
+  return "";
+}
+
 function renderTopbars() {
   const sum = S.summary;
+  const upd = updatePill();
   $$(".topbar").forEach(bar => {
     const active = bar.dataset.top;
     bar.innerHTML = `
@@ -975,6 +1000,7 @@ function renderTopbars() {
         <button class="${active === "SETTINGS" ? "on" : ""}" data-go="settings">SETTINGS</button>
       </nav>
       <div class="right">
+        ${upd}
         <button class="pillbtn" data-act="open-discs" title="Configure & scan Disc Folder">DISCS ${sum.discs_verified}/${sum.total_titles}</button>
         <button class="iconbtn ${BGM.isMuted() ? "muted" : ""}" data-act="toggle-bgm" title="${BGM.isMuted() ? "Unmute" : "Mute"} preview music">${BGM.isMuted() ? "✕" : "♪"}</button>
         <button class="iconbtn" data-go="settings" title="Unified Settings">⚙</button>
@@ -1075,7 +1101,6 @@ function renderColl() {
       listHTML += `<button class="row ${i === selIdx ? "sel" : ""}" data-idx="${i}">
         <span class="m">${esc(x.mission)}</span>
         <span class="n">${esc(x.short_name || x.name)}</span>
-        ${x.favorite ? `<span class="fav" title="Favorite">★</span>` : ""}
         <span class="chip ${x.plat}">${x.plat}</span>
         <span class="y">${x.year}</span>
         <span class="st" style="${dotStyle}"></span>
@@ -1128,7 +1153,6 @@ function renderColl() {
   $("#coll-hints").innerHTML = `
     <button class="hact" data-primary="${prim.kind}">${promptGlyph("a")}${prim.kind === "play" ? "Launch" : prim.kind === "install" ? "Download" : prim.kind === "disc" ? "Select Disc" : "Select"}</button>
     <button class="hact" data-go="mis">${promptGlyph("x")}Briefing</button>
-    <button class="hact" data-act="fav">${promptGlyph("y")}${t.favorite ? "Unfavorite" : "Favorite"}</button>
     <button class="hact" data-act="era-prev">${promptGlyph("lb")}</button>
     <button class="hact" data-act="era-next">${promptGlyph("rb")}Era</button>
     <button class="hact sp" data-go="title">${promptGlyph("b")}Title</button>`;
@@ -1589,6 +1613,11 @@ async function setSettingValue(key, value) {
   if (settingLocked()) { SFX.play("denied"); toast("Close the running game before changing settings.", true); return; }
   if (setScope === "unified") {
     const r = await post("settings/unified", {key, value});
+    if (key === "fullscreen" && r) {
+      const effective = value === null ? (findSettingRow("fullscreen")?.default || "off") : value;
+      await post("window/fullscreen", {fullscreen: effective === "on"});
+      return;
+    }
     if (r?.sync && r.sync.synced.length) {
       toast(`Synced setting to ${r.sync.synced.length} game(s).`, false, 2000);
     }
@@ -1714,7 +1743,9 @@ document.addEventListener("click", async e => {
   const act = actEl.dataset.act;
   const cur = S.titles[selIdx];
 
-  if (act === "open-discs") { discModalOpen = true; SFX.play("confirm"); renderDiscModal(); }
+  if (act === "nest-update") { SFX.play("confirm"); toast("Downloading NEST update...", false, 3000); post("nest/update/install"); }
+  else if (act === "nest-restart") { SFX.play("confirm"); toast("Restarting NEST...", false, 8000); post("nest/restart"); }
+  else if (act === "open-discs") { discModalOpen = true; SFX.play("confirm"); renderDiscModal(); }
   else if (act === "close-discs") { discModalOpen = false; SFX.play("back"); renderDiscModal(); }
   else if (act === "toggle-bgm") {
     const isMuted = BGM.toggleMute();
@@ -1724,10 +1755,6 @@ document.addEventListener("click", async e => {
   }
   else if (act === "era-prev") jumpEra(-1);
   else if (act === "era-next") jumpEra(1);
-  else if (act === "fav") {
-    const r = await post("game/favorite", {game: cur.id});
-    if (r) { SFX.play("step"); toast(r.favorite ? `Favorited ${cur.name}.` : `Removed ${cur.name} from favorites.`); }
-  }
   else if (act === "open-game-settings") {
     setScope = cur.release ? cur.id : "unified";
     goScreen("settings");
@@ -1874,7 +1901,6 @@ function handleNav(action) {
     else if (action === "rb") jumpEra(1);
     else if (action === "select") runPrimary(primaryActionFor(S.titles[selIdx]).kind);
     else if (action === "briefing") goScreen("mis");
-    else if (action === "fav") post("game/favorite", {game: S.titles[selIdx].id}).then(r => { if (r) SFX.play("step"); });
     else if (action === "back") goScreen("title");
     return;
   }
@@ -1882,7 +1908,7 @@ function handleNav(action) {
     if (action === "back") goScreen("coll");
     else if (action === "select") runPrimary(primaryActionFor(S.titles[selIdx]).kind);
     else if (action === "briefing") { setScope = S.titles[selIdx].release ? S.titles[selIdx].id : "unified"; goScreen("settings"); }
-    else if (action === "fav") { setScope = S.titles[selIdx].release ? S.titles[selIdx].id : "unified"; goScreen("mods"); }
+    else if (action === "secondary") { setScope = S.titles[selIdx].release ? S.titles[selIdx].id : "unified"; goScreen("mods"); }
     return;
   }
   if (screen === "settings") {
@@ -1899,7 +1925,7 @@ function handleNav(action) {
     }
     else if (action === "lb") { setTab = (setTab - 1 + S.catalog.tabs.length) % S.catalog.tabs.length; setRowIdx = 0; SFX.play("tab"); render(); }
     else if (action === "rb") { setTab = (setTab + 1) % S.catalog.tabs.length; setRowIdx = 0; SFX.play("tab"); render(); }
-    else if (action === "fav" && rows[setRowIdx]) { setSettingValue(rows[setRowIdx].key, null); SFX.play("confirm"); }
+    else if (action === "secondary" && rows[setRowIdx]) { setSettingValue(rows[setRowIdx].key, null); SFX.play("confirm"); }
     return;
   }
   if (screen === "mods") {
@@ -1935,7 +1961,7 @@ addEventListener("keydown", e => {
   const map = {
     ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
     Enter: "select", " ": "select", Escape: "back", Backspace: "back",
-    x: "briefing", X: "briefing", y: "fav", Y: "fav", Delete: "fav",
+    x: "briefing", X: "briefing", y: "secondary", Y: "secondary", Delete: "secondary",
     "[": "lb", PageUp: "lb", q: "lb", Q: "lb",
     "]": "rb", PageDown: "rb", e: "rb", E: "rb",
   };
@@ -1947,7 +1973,7 @@ addEventListener("keydown", e => {
 });
 
 // Gamepad polling
-const PAD = {up: [12], down: [13], left: [14], right: [15], select: [0], back: [1], briefing: [2], fav: [3], lb: [4], rb: [5]};
+const PAD = {up: [12], down: [13], left: [14], right: [15], select: [0], back: [1], briefing: [2], secondary: [3], lb: [4], rb: [5]};
 const held = {};
 function detectPadStyle(id) {
   const s = String(id || "").toLowerCase();
@@ -2284,12 +2310,16 @@ const Boot = (() => {
 (async () => {
   const hash = location.hash.slice(1);
   if (["title", "coll", "mis", "mods", "settings"].includes(hash)) screen = hash;
-  Boot.start();
+  if (location.search.includes("noboot=1")) {
+    Boot.finish(false, true);
+  } else {
+    Boot.start();
+  }
   await refresh();
   if (S?.titles?.[selIdx]?.music_url) BGM.preload(S.titles[selIdx].music_url);
   setInterval(() => {
     if (!S) return;
-    const busy = S.titles.some(t => t.download?.busy || t.running);
+    const busy = S.titles.some(t => t.download?.busy || t.running) || S.nest_update?.busy;
     if (busy || document.visibilityState === "visible") refresh();
   }, 1500);
   setInterval(() => {

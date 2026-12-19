@@ -1,0 +1,1002 @@
+//! Unit and integration tests for the NEST Rust backend (no network required).
+
+use crate::disc::{self, DiscCheck, FLAG_DIRECTORY, SECTOR_SIZE, SYNC};
+use crate::ini;
+use crate::launcher::NestLauncher;
+use crate::platform;
+use crate::releases;
+use crate::server::NestServer;
+use flate2::write::DeflateEncoder;
+use flate2::Compression;
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
+
+struct TempDir {
+    path: PathBuf,
+}
+
+impl TempDir {
+    fn new(prefix: &str) -> Self {
+        let mut nonce = [0u8; 8];
+        getrandom::getrandom(&mut nonce).expect("getrandom");
+        let hex: String = nonce.iter().map(|b| format!("{b:02x}")).collect();
+        let path = std::env::temp_dir().join(format!("nest_test_{prefix}_{hex}"));
+        fs::create_dir_all(&path).expect("create temp dir");
+        Self { path }
+    }
+
+    fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.path);
+    }
+}
+
+fn both32(val: u32) -> [u8; 8] {
+    let mut out = [0u8; 8];
+    out[..4].copy_from_slice(&val.to_le_bytes());
+    out[4..].copy_from_slice(&val.to_be_bytes());
+    out
+}
+
+fn both16(val: u16) -> [u8; 4] {
+    let mut out = [0u8; 4];
+    out[..2].copy_from_slice(&val.to_le_bytes());
+    out[2..].copy_from_slice(&val.to_be_bytes());
+    out
+}
+
+fn dir_record(name: &[u8], lba: u32, size: u32, is_dir: bool) -> Vec<u8> {
+    let mut rec = vec![0u8; 33 + name.len()];
+    rec[2..10].copy_from_slice(&both32(lba));
+    rec[10..18].copy_from_slice(&both32(size));
+    rec[25] = if is_dir { FLAG_DIRECTORY } else { 0 };
+    rec[28..32].copy_from_slice(&both16(1));
+    rec[32] = name.len() as u8;
+    rec[33..33 + name.len()].copy_from_slice(name);
+    if rec.len() % 2 == 1 {
+        rec.push(0);
+    }
+    rec[0] = rec.len() as u8;
+    rec
+}
+
+fn build_synthetic_iso(files: &[(&str, &[u8])]) -> Vec<u8> {
+    let root_lba: u32 = 18;
+    let mut next_lba: u32 = 19;
+    let mut file_entries = Vec::new();
+    let mut file_blobs = Vec::new();
+
+    for &(fname, content) in files {
+        let ident = format!("{};1", fname.to_ascii_uppercase());
+        file_entries.push(dir_record(
+            ident.as_bytes(),
+            next_lba,
+            content.len() as u32,
+            false,
+        ));
+        let sectors = std::cmp::max(1, content.len().div_ceil(SECTOR_SIZE));
+        let mut padded = vec![0u8; sectors * SECTOR_SIZE];
+        padded[..content.len()].copy_from_slice(content);
+        file_blobs.push((next_lba, padded));
+        next_lba += sectors as u32;
+    }
+
+    let mut root_sector = Vec::new();
+    root_sector.extend(dir_record(&[0], root_lba, SECTOR_SIZE as u32, true));
+    root_sector.extend(dir_record(&[1], root_lba, SECTOR_SIZE as u32, true));
+    for rec in file_entries {
+        root_sector.extend(rec);
+    }
+    root_sector.resize(SECTOR_SIZE, 0);
+
+    let mut pvd = vec![0u8; SECTOR_SIZE];
+    pvd[0] = 1;
+    pvd[1..6].copy_from_slice(b"CD001");
+    pvd[6] = 1;
+    pvd[40..52].copy_from_slice(b"ARMORED_CORE");
+    for b in &mut pvd[52..72] {
+        *b = b' ';
+    }
+    pvd[80..88].copy_from_slice(&both32(next_lba));
+    pvd[128..132].copy_from_slice(&both16(SECTOR_SIZE as u16));
+    let root_rec = dir_record(&[0], root_lba, SECTOR_SIZE as u32, true);
+    pvd[156..156 + root_rec.len()].copy_from_slice(&root_rec);
+
+    let mut vdst = vec![0u8; SECTOR_SIZE];
+    vdst[0] = 255;
+    vdst[1..6].copy_from_slice(b"CD001");
+    vdst[6] = 1;
+
+    let mut buf = vec![0u8; next_lba as usize * SECTOR_SIZE];
+    buf[16 * SECTOR_SIZE..17 * SECTOR_SIZE].copy_from_slice(&pvd);
+    buf[17 * SECTOR_SIZE..18 * SECTOR_SIZE].copy_from_slice(&vdst);
+    buf[root_lba as usize * SECTOR_SIZE..(root_lba as usize + 1) * SECTOR_SIZE]
+        .copy_from_slice(&root_sector);
+    for (lba, blob) in file_blobs {
+        let off = lba as usize * SECTOR_SIZE;
+        buf[off..off + blob.len()].copy_from_slice(&blob);
+    }
+    buf
+}
+
+fn deflate_raw(raw: &[u8]) -> Vec<u8> {
+    let mut enc = DeflateEncoder::new(Vec::new(), Compression::default());
+    enc.write_all(raw).expect("deflate write");
+    enc.finish().expect("deflate finish")
+}
+
+fn zstd_compress(raw: &[u8]) -> Vec<u8> {
+    let mut child = Command::new("zstd")
+        .args(["-q", "-c"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("zstd CLI must be available for zstd CHD test");
+    child.stdin.as_mut().unwrap().write_all(raw).unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success(), "zstd failed");
+    out.stdout
+}
+
+struct BitWriter {
+    buf: u64,
+    bits: u32,
+    out: Vec<u8>,
+}
+
+impl BitWriter {
+    fn new() -> Self {
+        Self {
+            buf: 0,
+            bits: 0,
+            out: Vec::new(),
+        }
+    }
+
+    fn write(&mut self, val: u64, n: u32) {
+        let mask = if n == 64 { u64::MAX } else { (1u64 << n) - 1 };
+        self.buf = (self.buf << n) | (val & mask);
+        self.bits += n;
+        while self.bits >= 8 {
+            self.bits -= 8;
+            self.out.push(((self.buf >> self.bits) & 0xFF) as u8);
+            let keep = if self.bits == 0 {
+                0
+            } else {
+                (1u64 << self.bits) - 1
+            };
+            self.buf &= keep;
+        }
+    }
+
+    fn finish(mut self) -> Vec<u8> {
+        if self.bits > 0 {
+            self.out.push(((self.buf << (8 - self.bits)) & 0xFF) as u8);
+        }
+        self.out
+    }
+}
+
+fn build_chd_v5(
+    payload: &[u8],
+    hunkbytes: usize,
+    unitbytes: usize,
+    codec: &[u8; 4],
+    meta: &[(&[u8; 4], &[u8])],
+) -> Vec<u8> {
+    let logicalbytes = payload.len();
+    let hunkcount = logicalbytes.div_ceil(hunkbytes);
+    let mut padded = vec![0u8; hunkcount * hunkbytes];
+    padded[..logicalbytes].copy_from_slice(payload);
+
+    let compress_hunk = |raw: &[u8]| -> Vec<u8> {
+        if codec == b"zlib" {
+            return deflate_raw(raw);
+        }
+        if codec == b"zstd" {
+            return zstd_compress(raw);
+        }
+        let frames = raw.len() / 2448;
+        let ecc_bytes = frames.div_ceil(8);
+        let complen_bytes = if raw.len() < 65536 { 2 } else { 3 };
+        let mut ecc_flags = vec![0u8; ecc_bytes];
+        let mut base_buf = Vec::with_capacity(frames * 2352);
+        let mut sub_buf = Vec::with_capacity(frames * 96);
+        for f in 0..frames {
+            let mut sec = raw[f * 2448..f * 2448 + 2352].to_vec();
+            if sec[..12] == SYNC {
+                ecc_flags[f >> 3] |= 1 << (f & 7);
+                sec[..12].fill(0);
+            }
+            base_buf.extend_from_slice(&sec);
+            sub_buf.extend_from_slice(&raw[f * 2448 + 2352..(f + 1) * 2448]);
+        }
+        let (comp_base, comp_sub) = if codec == b"cdzl" {
+            (deflate_raw(&base_buf), deflate_raw(&sub_buf))
+        } else {
+            (zstd_compress(&base_buf), zstd_compress(&sub_buf))
+        };
+        let mut out = Vec::new();
+        out.extend_from_slice(&ecc_flags);
+        let blen = comp_base.len() as u32;
+        if complen_bytes == 2 {
+            out.extend_from_slice(&(blen as u16).to_be_bytes());
+        } else {
+            out.push(((blen >> 16) & 0xFF) as u8);
+            out.push(((blen >> 8) & 0xFF) as u8);
+            out.push((blen & 0xFF) as u8);
+        }
+        out.extend_from_slice(&comp_base);
+        out.extend_from_slice(&comp_sub);
+        out
+    };
+
+    let firstoffs: u64 = 124;
+    let mut hunk_blobs = Vec::new();
+    let mut seen: BTreeMap<Vec<u8>, u64> = BTreeMap::new();
+    let mut entries: Vec<(u8, u32, u64, u16)> = Vec::with_capacity(hunkcount);
+
+    for i in 0..hunkcount {
+        let raw = &padded[i * hunkbytes..(i + 1) * hunkbytes];
+        if let Some(&prev) = seen.get(raw) {
+            entries.push((5, 0, prev, 0));
+        } else {
+            seen.insert(raw.to_vec(), i as u64);
+            let comp = compress_hunk(raw);
+            let crc = disc::crc16_ccitt(raw);
+            let off = firstoffs + hunk_blobs.len() as u64;
+            entries.push((0, comp.len() as u32, off, crc));
+            hunk_blobs.extend_from_slice(&comp);
+        }
+    }
+
+    let mut rawmap = vec![0u8; hunkcount * 12];
+    let mut max_len: u32 = 1;
+    let mut max_self: u64 = 1;
+    for (i, &(ct, ln, off, crc)) in entries.iter().enumerate() {
+        let b = i * 12;
+        rawmap[b] = ct;
+        rawmap[b + 1] = ((ln >> 16) & 0xFF) as u8;
+        rawmap[b + 2] = ((ln >> 8) & 0xFF) as u8;
+        rawmap[b + 3] = (ln & 0xFF) as u8;
+        for j in 0..6 {
+            rawmap[b + 4 + j] = ((off >> (8 * (5 - j))) & 0xFF) as u8;
+        }
+        rawmap[b + 10..b + 12].copy_from_slice(&crc.to_be_bytes());
+        if ct <= 3 {
+            max_len = max_len.max(ln);
+        } else if ct == 5 {
+            max_self = max_self.max(off);
+        }
+    }
+
+    let mapcrc = disc::crc16_ccitt(&rawmap);
+    let lb = 32 - max_len.leading_zeros();
+    let sb = 64 - max_self.leading_zeros();
+
+    let mut bw = BitWriter::new();
+    for _ in 0..16 {
+        bw.write(4, 4);
+    }
+    for &(ct, _, _, _) in &entries {
+        bw.write(ct as u64, 4);
+    }
+    for &(ct, ln, off, crc) in &entries {
+        if ct <= 3 {
+            bw.write(ln as u64, lb);
+            bw.write(crc as u64, 16);
+        } else if ct == 5 {
+            bw.write(off, sb);
+        }
+    }
+    let cm = bw.finish();
+
+    let mapoffset = firstoffs + hunk_blobs.len() as u64;
+    let mut mh = Vec::with_capacity(16);
+    mh.extend_from_slice(&(cm.len() as u32).to_be_bytes());
+    for j in 0..6 {
+        mh.push(((firstoffs >> (8 * (5 - j))) & 0xFF) as u8);
+    }
+    mh.extend_from_slice(&mapcrc.to_be_bytes());
+    mh.push(lb as u8);
+    mh.push(sb as u8);
+    mh.push(0);
+    mh.push(0);
+
+    let metaoffset = if meta.is_empty() {
+        0u64
+    } else {
+        mapoffset + 16 + cm.len() as u64
+    };
+    let mut mb = Vec::new();
+    for (idx, &(tag, data)) in meta.iter().enumerate() {
+        let nxt = if idx + 1 < meta.len() {
+            metaoffset + mb.len() as u64 + 16 + data.len() as u64
+        } else {
+            0u64
+        };
+        mb.extend_from_slice(tag);
+        mb.extend_from_slice(&(((1u32) << 24) | data.len() as u32).to_be_bytes());
+        mb.extend_from_slice(&nxt.to_be_bytes());
+        mb.extend_from_slice(data);
+    }
+
+    let mut hdr = vec![0u8; 124];
+    hdr[..8].copy_from_slice(b"MComprHD");
+    hdr[8..12].copy_from_slice(&124u32.to_be_bytes());
+    hdr[12..16].copy_from_slice(&5u32.to_be_bytes());
+    hdr[16..20].copy_from_slice(codec);
+    hdr[32..40].copy_from_slice(&(logicalbytes as u64).to_be_bytes());
+    hdr[40..48].copy_from_slice(&mapoffset.to_be_bytes());
+    hdr[48..56].copy_from_slice(&metaoffset.to_be_bytes());
+    hdr[56..60].copy_from_slice(&(hunkbytes as u32).to_be_bytes());
+    hdr[60..64].copy_from_slice(&(unitbytes as u32).to_be_bytes());
+
+    let mut out = Vec::new();
+    out.extend_from_slice(&hdr);
+    out.extend_from_slice(&hunk_blobs);
+    out.extend_from_slice(&mh);
+    out.extend_from_slice(&cm);
+    out.extend_from_slice(&mb);
+    out
+}
+
+fn http_request(
+    port: u16,
+    method: &str,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: &[u8],
+) -> (u16, String, Vec<u8>) {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("connect");
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    let has_host = headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("host"));
+    let mut raw = format!("{method} {path} HTTP/1.0\r\n");
+    if !has_host {
+        raw.push_str(&format!("Host: 127.0.0.1:{port}\r\n"));
+    }
+    for (k, v) in headers {
+        raw.push_str(&format!("{k}: {v}\r\n"));
+    }
+    if !body.is_empty() || method == "POST" {
+        raw.push_str(&format!("Content-Length: {}\r\n", body.len()));
+    }
+    raw.push_str("Connection: close\r\n\r\n");
+    stream.write_all(raw.as_bytes()).unwrap();
+    if !body.is_empty() {
+        stream.write_all(body).unwrap();
+    }
+    let mut resp = Vec::new();
+    stream.read_to_end(&mut resp).unwrap();
+
+    let sep = resp
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .expect("http header separator");
+    let head_str = String::from_utf8_lossy(&resp[..sep]).into_owned();
+    let body_bytes = resp[sep + 4..].to_vec();
+    let status: u16 = head_str
+        .lines()
+        .next()
+        .unwrap()
+        .split_whitespace()
+        .nth(1)
+        .unwrap()
+        .parse()
+        .unwrap();
+    (status, head_str, body_bytes)
+}
+
+fn header_from_raw(raw_head: &str, name: &str) -> Option<String> {
+    for line in raw_head.lines().skip(1) {
+        if let Some((k, v)) = line.split_once(':') {
+            if k.trim().eq_ignore_ascii_case(name) {
+                return Some(v.trim().to_string());
+            }
+        }
+    }
+    None
+}
+
+#[test]
+fn test_parse_and_format_ini_affogato_compat() {
+    let raw = "\u{feff}resolution = 4x \r\n# comment=1\n\n  vsync\t=on\r\nbind.keyboard.play.cross=SPACE\n"
+        .as_bytes();
+    let parsed = ini::parse_ini(raw);
+    assert_eq!(parsed.get("resolution").map(String::as_str), Some("4x"));
+    assert_eq!(parsed.get("vsync").map(String::as_str), Some("on"));
+    assert_eq!(
+        parsed.get("bind.keyboard.play.cross").map(String::as_str),
+        Some("SPACE")
+    );
+    assert_eq!(parsed.len(), 3);
+
+    let mut map = BTreeMap::new();
+    map.insert("vsync".into(), "on".into());
+    map.insert("aspect".into(), "16:9".into());
+    let linux = ini::format_ini(&map, "linux");
+    assert_eq!(
+        linux,
+        format!("{}aspect=16:9\nvsync=on\n", ini::HEADER).into_bytes()
+    );
+    let win = ini::format_ini(&map, "windows");
+    assert_eq!(
+        win,
+        format!("{}aspect=16:9\nvsync=on\n", ini::HEADER)
+            .replace('\n', "\r\n")
+            .into_bytes()
+    );
+}
+
+#[test]
+fn test_ps2_and_ps1_iso_verification() {
+    let tmp = TempDir::new("iso");
+    let elf = b"\x7fELF-fake-ac2-payload";
+    let sha = platform::sha256_hex(elf);
+    let iso = build_synthetic_iso(&[
+        ("SYSTEM.CNF", b"BOOT2 = cdrom0:\\SLUS_200.14;1\r\nVER = 1.00\r\n"),
+        ("SLUS_200.14", elf),
+    ]);
+    let iso_path = tmp.path().join("AC2.iso");
+    fs::write(&iso_path, &iso).unwrap();
+
+    let ok = disc::check_disc(Some(&iso_path), "PS2", Some("SLUS_200.14"), Some(&sha), &[]);
+    assert_eq!(ok.status, "verified");
+    assert_eq!(ok.boot.as_deref(), Some("SLUS_200.14"));
+    assert_eq!(ok.region.as_deref(), Some("NTSC-U"));
+
+    let bad_hash = disc::check_disc(Some(&iso_path), "PS2", Some("SLUS_200.14"), Some(&"0".repeat(64)), &[]);
+    assert_eq!(bad_hash.status, "bad_hash");
+
+    let wrong = disc::check_disc(Some(&iso_path), "PS2", Some("SLUS_202.49"), None, &[]);
+    assert_eq!(wrong.status, "wrong_disc");
+
+    let ps1_iso = build_synthetic_iso(&[("SYSTEM.CNF", b"BOOT = cdrom:\\SCUS_941.82;1\r\n")]);
+    let ps1_path = tmp.path().join("AC1.iso");
+    fs::write(&ps1_path, &ps1_iso).unwrap();
+    let res = disc::check_disc(
+        Some(&ps1_path),
+        "PS1",
+        Some("SCUS_941.82"),
+        None,
+        &["SLUS_013.23".to_string()],
+    );
+    assert_eq!(res.status, "verified");
+    assert_eq!(res.boot.as_deref(), Some("SCUS_941.82"));
+}
+
+#[test]
+fn test_chd_v5_dvd_and_cd_verification() {
+    let tmp = TempDir::new("chdv5");
+    let elf: Vec<u8> = b"\x7fELF-fake-ac2-chd-payload".repeat(100);
+    let sha = platform::sha256_hex(&elf);
+    let iso_bytes = build_synthetic_iso(&[
+        ("SYSTEM.CNF", b"BOOT2 = cdrom0:\\SLUS_200.14;1\r\nVER = 1.00\r\n"),
+        ("SLUS_200.14", &elf),
+    ]);
+
+    for codec in [b"zlib", b"zstd"] {
+        let p = tmp
+            .path()
+            .join(format!("ac2_{}.chd", std::str::from_utf8(codec).unwrap()));
+        fs::write(&p, build_chd_v5(&iso_bytes, 4096, 2048, codec, &[])).unwrap();
+        let res = disc::check_disc(Some(&p), "PS2", Some("SLUS_200.14"), Some(&sha), &[]);
+        assert_eq!(res.status, "verified", "codec={codec:?} msg={}", res.message);
+        assert_eq!(res.boot.as_deref(), Some("SLUS_200.14"));
+        assert_eq!(res.sha256.as_deref(), Some(sha.as_str()));
+    }
+
+    let n_sec = iso_bytes.len() / 2048;
+    let pregap = 2usize;
+    let mut cd_frames = vec![0u8; pregap * 2448];
+    for s in 0..n_sec {
+        let mut raw_sec = vec![0u8; 2352];
+        raw_sec[..12].copy_from_slice(&SYNC);
+        raw_sec[15] = 2;
+        raw_sec[24..24 + 2048].copy_from_slice(&iso_bytes[s * 2048..(s + 1) * 2048]);
+        cd_frames.extend_from_slice(&raw_sec);
+        cd_frames.extend_from_slice(&[0u8; 96]);
+    }
+    let meta_str = format!(
+        "TRACK:1 TYPE:MODE2_RAW SUBTYPE:NONE FRAMES:{} PREGAP:{pregap} PGTYPE:VMODE2 PGSUB:NONE POSTGAP:0\0",
+        pregap + n_sec
+    );
+
+    for codec in [b"cdzl", b"cdzs"] {
+        let p = tmp
+            .path()
+            .join(format!("ac2_{}.chd", std::str::from_utf8(codec).unwrap()));
+        fs::write(
+            &p,
+            build_chd_v5(
+                &cd_frames,
+                4 * 2448,
+                2448,
+                codec,
+                &[(b"CHT2", meta_str.as_bytes())],
+            ),
+        )
+        .unwrap();
+        let res = disc::check_disc(Some(&p), "PS2", Some("SLUS_200.14"), Some(&sha), &[]);
+        assert_eq!(res.status, "verified", "codec={codec:?} msg={}", res.message);
+        assert_eq!(res.boot.as_deref(), Some("SLUS_200.14"));
+        assert_eq!(res.sha256.as_deref(), Some(sha.as_str()));
+        let insp = disc::inspect_disc(&p).expect("inspect");
+        assert_eq!(insp.platform.as_deref(), Some("PS2"));
+        assert_eq!(insp.boot.as_deref(), Some("SLUS_200.14"));
+        assert_eq!(insp.region.as_deref(), Some("NTSC-U"));
+    }
+}
+
+#[test]
+fn test_chd_v4_zlib_and_cdfl_flac_decoder() {
+    let tmp = TempDir::new("chdv4");
+    let iso_bytes = build_synthetic_iso(&[("SYSTEM.CNF", b"BOOT = cdrom:\\SCUS_941.82;1\r\n")]);
+    let hunkbytes = 4096usize;
+    let hunkcount = iso_bytes.len().div_ceil(hunkbytes);
+    let mut padded = vec![0u8; hunkcount * hunkbytes];
+    padded[..iso_bytes.len()].copy_from_slice(&iso_bytes);
+    let data_offset = 108u64 + (hunkcount as u64) * 16 + 16;
+    let mut blobs = Vec::new();
+    let mut map_bytes = Vec::new();
+    for i in 0..hunkcount {
+        let raw = &padded[i * hunkbytes..(i + 1) * hunkbytes];
+        if raw.iter().all(|&b| b == 0) {
+            map_bytes.extend_from_slice(&0u64.to_be_bytes());
+            map_bytes.extend_from_slice(&0u32.to_be_bytes());
+            map_bytes.extend_from_slice(&0u16.to_be_bytes());
+            map_bytes.push(0);
+            map_bytes.push(3); // MINI
+        } else {
+            let comp = deflate_raw(raw);
+            let off = data_offset + blobs.len() as u64;
+            blobs.extend_from_slice(&comp);
+            map_bytes.extend_from_slice(&off.to_be_bytes());
+            map_bytes.extend_from_slice(&0u32.to_be_bytes());
+            map_bytes.extend_from_slice(&(comp.len() as u16).to_be_bytes());
+            map_bytes.push(((comp.len() >> 16) & 0xFF) as u8);
+            map_bytes.push(1); // COMPRESSED
+        }
+    }
+    let mut hdr = vec![0u8; 108];
+    hdr[..8].copy_from_slice(b"MComprHD");
+    hdr[8..12].copy_from_slice(&108u32.to_be_bytes());
+    hdr[12..16].copy_from_slice(&4u32.to_be_bytes());
+    hdr[20..24].copy_from_slice(&1u32.to_be_bytes()); // zlib
+    hdr[24..28].copy_from_slice(&(hunkcount as u32).to_be_bytes());
+    hdr[28..36].copy_from_slice(&(iso_bytes.len() as u64).to_be_bytes());
+    hdr[44..48].copy_from_slice(&(hunkbytes as u32).to_be_bytes());
+    let mut blob = Vec::new();
+    blob.extend_from_slice(&hdr);
+    blob.extend_from_slice(&map_bytes);
+    blob.extend_from_slice(b"EndOfListCookie ");
+    blob.extend_from_slice(&blobs);
+    let chd_path = tmp.path().join("ac1_v4.chd");
+    fs::write(&chd_path, blob).unwrap();
+    let res = disc::check_disc(Some(&chd_path), "PS1", Some("SCUS_941.82"), None, &[]);
+    assert_eq!(res.status, "verified", "{}", res.message);
+    assert_eq!(res.boot.as_deref(), Some("SCUS_941.82"));
+
+    // Raw FLAC frame (CONSTANT ch0=0x1234, ch1=-0x0102) inside cdfl hunk
+    let mut bw = BitWriter::new();
+    bw.write(0x3FFE, 14);
+    bw.write(0, 1);
+    bw.write(0, 1);
+    bw.write(7, 4);
+    bw.write(9, 4);
+    bw.write(1, 4);
+    bw.write(4, 3);
+    bw.write(0, 1);
+    bw.write(0, 8);
+    bw.write(588 - 1, 16);
+    bw.write(0, 8);
+    bw.write(0, 1);
+    bw.write(0, 6);
+    bw.write(0, 1);
+    bw.write(0x1234, 16);
+    bw.write(0, 1);
+    bw.write(0, 6);
+    bw.write(0, 1);
+    bw.write(0xFEFE, 16);
+    let mut frame = bw.finish();
+    frame.extend_from_slice(&[0, 0]);
+    let hunk = disc::decompress_cdfl(&frame, 2448).expect("cdfl decode");
+    assert_eq!(hunk.len(), 2448);
+    assert_eq!(&hunk[..2352], &[0x12, 0x34, 0xFE, 0xFE].repeat(588)[..]);
+}
+
+#[test]
+fn test_unified_settings_sync_compatibility_and_overrides() {
+    let tmp = TempDir::new("settings");
+    let launcher = NestLauncher::new(Some(tmp.path().to_path_buf())).unwrap();
+    fs::create_dir_all(launcher.game_data_dir("ac2")).unwrap();
+    let mut seed = BTreeMap::new();
+    seed.insert("hud.radar.x".into(), "0.88".into());
+    ini::write_settings(&launcher.game_settings_path("ac2"), &seed).unwrap();
+
+    launcher
+        .set_unified_setting(&json!({ "key": "resolution", "value": "6x" }))
+        .unwrap();
+    launcher
+        .set_unified_setting(&json!({ "key": "controller_layout", "value": "classic_analog" }))
+        .unwrap();
+
+    let ac2_vals = ini::read_settings(&launcher.game_settings_path("ac2"));
+    let aa_vals = ini::read_settings(&launcher.game_settings_path("aa"));
+    assert_eq!(ac2_vals.get("resolution").map(String::as_str), Some("6x"));
+    assert_eq!(aa_vals.get("resolution").map(String::as_str), Some("6x"));
+    assert_eq!(
+        ac2_vals.get("controller_layout").map(String::as_str),
+        Some("classic_analog")
+    );
+    assert_eq!(
+        aa_vals.get("controller_layout").map(String::as_str),
+        Some("classic")
+    );
+    assert_eq!(
+        ac2_vals.get("hud.radar.x").map(String::as_str),
+        Some("0.88")
+    );
+    assert_eq!(
+        ac2_vals.get("update_check").map(String::as_str),
+        Some("off")
+    );
+    assert_eq!(
+        aa_vals.get("update_check").map(String::as_str),
+        Some("off")
+    );
+
+    launcher
+        .set_game_setting(&json!({ "game": "aa", "key": "resolution", "value": "2x" }))
+        .unwrap();
+    launcher
+        .set_unified_setting(&json!({ "key": "resolution", "value": "4x" }))
+        .unwrap();
+    assert_eq!(
+        ini::read_settings(&launcher.game_settings_path("ac2"))
+            .get("resolution")
+            .map(String::as_str),
+        Some("4x")
+    );
+    assert_eq!(
+        ini::read_settings(&launcher.game_settings_path("aa"))
+            .get("resolution")
+            .map(String::as_str),
+        Some("2x")
+    );
+
+    launcher
+        .set_game_settings_mode(&json!({ "game": "aa", "mode": "unified" }))
+        .unwrap();
+    assert_eq!(
+        ini::read_settings(&launcher.game_settings_path("aa"))
+            .get("resolution")
+            .map(String::as_str),
+        Some("4x")
+    );
+
+    assert!(!launcher.start_fullscreen());
+    launcher
+        .set_unified_setting(&json!({ "key": "fullscreen", "value": "on" }))
+        .unwrap();
+    assert!(launcher.start_fullscreen());
+    launcher
+        .set_unified_setting(&json!({ "key": "fullscreen", "value": "off" }))
+        .unwrap();
+    assert!(!launcher.start_fullscreen());
+
+    let phobos_mc = launcher.game_data_dir("ac2").join("memcard");
+    fs::create_dir_all(&phobos_mc).unwrap();
+    launcher.sync_all_games().unwrap();
+    assert_eq!(
+        ini::read_settings(&launcher.game_settings_path("aa"))
+            .get("ac2_save_dir")
+            .map(String::as_str),
+        Some(phobos_mc.to_string_lossy().as_ref())
+    );
+
+    // AC3 and Silent Line share the unified Layered install & data directory
+    assert_eq!(launcher.game_root("ac3"), launcher.game_root("sl"));
+    assert_eq!(launcher.game_data_dir("ac3"), launcher.game_data_dir("sl"));
+    assert_eq!(
+        launcher.titles_by_id["ac3"]["release"]["github"].as_str(),
+        Some("Zexyen/Layered")
+    );
+    assert_eq!(
+        launcher.titles_by_id["sl"]["release"]["github"].as_str(),
+        Some("Zexyen/Layered")
+    );
+    assert_eq!(launcher.titles_by_id["ac3"]["launch_title"].as_str(), Some("ac3"));
+    assert_eq!(launcher.titles_by_id["sl"]["launch_title"].as_str(), Some("ac3sl"));
+}
+
+#[test]
+fn test_release_selection_and_safe_archive_checks() {
+    let fake_releases = vec![json!({
+        "tag_name": "v0.1.8",
+        "name": "Phobos v0.1.8",
+        "draft": false,
+        "prerelease": false,
+        "html_url": "https://github.com/Zexyen/Phobos/releases/tag/v0.1.8",
+        "body": "- Native 4K\n- HDR10",
+        "assets": [{
+            "name": "AC2-PC-0.1.8-linux-x64.tar.gz",
+            "browser_download_url": "https://github.com/Zexyen/Phobos/releases/download/v0.1.8/AC2-PC-0.1.8-linux-x64.tar.gz",
+            "url": "https://api.github.com/repos/Zexyen/Phobos/releases/assets/1",
+            "size": 1234,
+            "digest": format!("sha256:{}", "a".repeat(64)),
+        }]
+    })];
+    let picked = releases::select_release(&fake_releases, "", "AC2-PC", "linux");
+    assert!(picked.update_available);
+    let rel = picked.release.expect("selected release");
+    assert_eq!(
+        rel.asset_name.as_deref(),
+        Some("AC2-PC-0.1.8-linux-x64.tar.gz")
+    );
+    assert_eq!(rel.version, "0.1.8");
+    assert!(releases::is_safe_archive_member("AC2-PC-0.1.8/ac2"));
+    assert!(!releases::is_safe_archive_member("../evil"));
+    assert!(!releases::is_safe_archive_member("/etc/passwd"));
+}
+
+#[test]
+fn test_server_auth_state_covers_and_music() {
+    let tmp = TempDir::new("http");
+    let launcher = NestLauncher::new(Some(tmp.path().to_path_buf())).unwrap();
+    fs::write(launcher.covers_dir.join("ac2.png"), b"\x89PNG\r\n\x1a\nFAKEPNG").unwrap();
+
+    let server = NestServer::bind(launcher.clone(), 0).unwrap();
+    let handle = server.spawn();
+    let port = server.port;
+    let tok = server.token.clone();
+
+    let (status, _, body) = http_request(port, "GET", "/", &[], &[]);
+    assert_eq!(status, 200);
+    let html = String::from_utf8_lossy(&body);
+    assert!(html.contains(&tok));
+    assert!(html.contains("/icon.svg") && html.contains("/favicon.ico"));
+
+    let (status, head, svg) = http_request(port, "GET", "/icon.svg", &[], &[]);
+    assert_eq!(status, 200);
+    assert_eq!(header_from_raw(&head, "Content-Type").as_deref(), Some("image/svg+xml"));
+    assert!(String::from_utf8_lossy(&svg).contains("<svg"));
+
+    let (status, head, png) = http_request(port, "GET", "/icon.png", &[], &[]);
+    assert_eq!(status, 200);
+    assert_eq!(header_from_raw(&head, "Content-Type").as_deref(), Some("image/png"));
+    assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
+
+    let (status, head, ico) = http_request(port, "GET", "/favicon.ico", &[], &[]);
+    assert_eq!(status, 200);
+    assert_eq!(header_from_raw(&head, "Content-Type").as_deref(), Some("image/x-icon"));
+    assert!(ico.starts_with(&[0, 0, 1, 0]));
+
+    let (status, _, _) = http_request(port, "GET", "/api/state", &[], &[]);
+    assert_eq!(status, 403);
+
+    let (status, _, _) = http_request(
+        port,
+        "GET",
+        "/api/state",
+        &[("Host", "evil.example"), ("X-Affogato-Token", &tok)],
+        &[],
+    );
+    assert_eq!(status, 403);
+
+    let (status, _, body) = http_request(
+        port,
+        "GET",
+        "/api/state",
+        &[("X-Affogato-Token", &tok)],
+        &[],
+    );
+    assert_eq!(status, 200);
+    let state: Value = serde_json::from_slice(&body)
+        .unwrap_or_else(|e| panic!("bad json: {e} body={:?}", String::from_utf8_lossy(&body)));
+    let titles = state["titles"].as_array().unwrap();
+    assert_eq!(titles.len(), 11);
+    assert_eq!(state["eras"].as_array().unwrap().len(), 4);
+
+    let ac2 = titles.iter().find(|t| t["id"] == "ac2").unwrap();
+    assert!(ac2["cover_url"]
+        .as_str()
+        .unwrap()
+        .starts_with("/api/cover/ac2"));
+    assert_eq!(ac2["has_custom_cover"], false);
+
+    for gid in ["ac1", "ac2", "aa", "ac3", "sl", "nb", "lr"] {
+        let entry = titles.iter().find(|t| t["id"] == gid).unwrap();
+        assert!(entry["cover_url"]
+            .as_str()
+            .unwrap()
+            .starts_with(&format!("/api/cover/{gid}")));
+    }
+
+    // Override cover in data_dir/covers wins
+    let (status, head, img) = http_request(port, "GET", "/api/cover/ac2", &[], &[]);
+    assert_eq!(status, 200);
+    assert_eq!(header_from_raw(&head, "Content-Type").as_deref(), Some("image/png"));
+    assert_eq!(img, b"\x89PNG\r\n\x1a\nFAKEPNG");
+
+    // Embedded cover fallback serves real PNG bytes
+    let (status, head, aa_img) = http_request(port, "GET", "/api/cover/aa", &[], &[]);
+    assert_eq!(status, 200);
+    assert_eq!(header_from_raw(&head, "Content-Type").as_deref(), Some("image/png"));
+    assert!(aa_img.starts_with(b"\x89PNG\r\n\x1a\n"));
+
+    // All 11 embedded preview tracks serve OggS
+    for gid in ["ac1", "pp", "moa", "ac2", "aa", "ac3", "sl", "nx", "nb", "ff", "lr"] {
+        let entry = titles.iter().find(|t| t["id"] == gid).unwrap();
+        assert!(entry["music_url"]
+            .as_str()
+            .unwrap()
+            .starts_with(&format!("/api/music/{gid}")));
+        let (status, head, ogg) = http_request(port, "GET", &format!("/api/music/{gid}"), &[], &[]);
+        assert_eq!(status, 200, "{gid}");
+        assert_eq!(header_from_raw(&head, "Content-Type").as_deref(), Some("audio/ogg"));
+        assert!(ogg.starts_with(b"OggS"), "{gid}");
+    }
+
+    // Custom music override takes precedence
+    fs::write(launcher.music_dir.join("ac2.ogg"), b"OggS-CUSTOM-AC2").unwrap();
+    let (status, _, ac2_ogg) = http_request(port, "GET", "/api/music/ac2", &[], &[]);
+    assert_eq!(status, 200);
+    assert_eq!(ac2_ogg, b"OggS-CUSTOM-AC2");
+
+    let (status, _, _) = http_request(port, "GET", "/api/music/nonexistent", &[], &[]);
+    assert_eq!(status, 404);
+
+    server.shutdown();
+    let _ = handle.join();
+}
+
+#[test]
+fn test_initial_window_size_aspect_ratios() {
+    assert_eq!(platform::initial_window_size(Some((1920, 1080))), (1600, 900));
+    assert_eq!(platform::initial_window_size(Some((1920, 1200))), (1600, 1000));
+    assert_eq!(platform::initial_window_size(Some((2560, 1600))), (1600, 1000));
+    assert_eq!(platform::initial_window_size(Some((1280, 800))), (1280, 800));
+    let uw21 = platform::initial_window_size(Some((3440, 1440)));
+    assert!(((uw21.0 as f64 / uw21.1 as f64) - (3440.0 / 1440.0)).abs() < 0.01);
+    assert_eq!(uw21.1, 900);
+    let uw32 = platform::initial_window_size(Some((5120, 1440)));
+    assert!(((uw32.0 as f64 / uw32.1 as f64) - (5120.0 / 1440.0)).abs() < 0.01);
+    assert_eq!(uw32.1, 900);
+}
+
+#[test]
+fn test_play_game_api_launches_detached_and_closes_server() {
+    let tmp = TempDir::new("play");
+    let launcher = NestLauncher::new(Some(tmp.path().to_path_buf())).unwrap();
+    let bin_dir = launcher.game_bin_dir("aa");
+    fs::create_dir_all(&bin_dir).unwrap();
+    let exe_path = bin_dir.join("ac2aa");
+    let marker = tmp.path().join("launched.txt");
+    let script = format!(
+        "#!/bin/sh\necho \"$@\" > \"{}\"\necho \"NO_L=$PS2HOST_NO_LAUNCHER RECOMP=$RECOMPLAUNCHER APPDIR=$APPDIR\" >> \"{}\"\n",
+        marker.display(),
+        marker.display()
+    );
+    fs::write(&exe_path, script).unwrap();
+    platform::set_executable(&exe_path);
+    assert_eq!(launcher.find_game_exe("aa").as_deref(), Some(exe_path.as_path()));
+
+    let disc_path = tmp.path().join("aa.iso");
+    fs::write(&disc_path, b"fake").unwrap();
+    let verified = DiscCheck {
+        path: Some(disc_path.to_string_lossy().into_owned()),
+        status: "verified".into(),
+        size: Some(4),
+        boot: Some("SLUS_202.49".into()),
+        region: Some("NTSC-U".into()),
+        sha256: None,
+        message: "ok".into(),
+    };
+    launcher.seed_verified_disc_for_test("aa", &disc_path, verified);
+
+    let server = NestServer::bind(launcher.clone(), 0).unwrap();
+    let handle = server.spawn();
+    let port = server.port;
+    let tok = server.token.clone();
+
+    let (status, _, body) = http_request(
+        port,
+        "POST",
+        "/api/game/play",
+        &[
+            ("X-Affogato-Token", &tok),
+            ("Content-Type", "application/json"),
+        ],
+        br#"{"game":"aa"}"#,
+    );
+    assert_eq!(status, 200, "{}", String::from_utf8_lossy(&body));
+    let data: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(data["ok"], true);
+    assert_eq!(data["closing"], true);
+    assert!(server.exit.load(Ordering::SeqCst));
+
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while !marker.exists() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    let contents = fs::read_to_string(&marker).expect("launched.txt created");
+    assert!(contents.contains("--no-launcher"), "{contents}");
+    assert!(contents.contains("--game"), "{contents}");
+    assert!(contents.contains("--data"), "{contents}");
+    assert!(contents.contains("NO_L=1 RECOMP=1 APPDIR="), "{contents}");
+
+    let _ = handle.join();
+}
+
+#[test]
+fn test_self_update_package_extract_and_replace() {
+    use crate::selfupdate::{extract_binary, replace_binary};
+    let bin = b"\x7fELF new nest binary".to_vec();
+
+    // tar.gz as built by scripts/build_releases.py: NEST-<v>-linux-x64/nest
+    let mut tgz = Vec::new();
+    {
+        let gz = flate2::write::GzEncoder::new(&mut tgz, Compression::fast());
+        let mut tb = tar::Builder::new(gz);
+        for (name, data) in [("NEST-9.9.9-linux-x64/README.md", &b"readme"[..]), ("NEST-9.9.9-linux-x64/nest", &bin[..])] {
+            let mut h = tar::Header::new_gnu();
+            h.set_size(data.len() as u64);
+            h.set_mode(0o755);
+            h.set_cksum();
+            tb.append_data(&mut h, name, data).unwrap();
+        }
+        tb.into_inner().unwrap().finish().unwrap();
+    }
+    assert_eq!(extract_binary("NEST-9.9.9-linux-x64.tar.gz", &tgz).unwrap(), bin);
+
+    // Windows zip: NEST-<v>-windows-x64/nest.exe
+    let mut zbuf = std::io::Cursor::new(Vec::new());
+    {
+        let mut zw = zip::ZipWriter::new(&mut zbuf);
+        let opts = zip::write::SimpleFileOptions::default();
+        zw.start_file("NEST-9.9.9-windows-x64/LICENSE", opts).unwrap();
+        zw.write_all(b"mit").unwrap();
+        zw.start_file("NEST-9.9.9-windows-x64/nest.exe", opts).unwrap();
+        zw.write_all(&bin).unwrap();
+        zw.finish().unwrap();
+    }
+    assert_eq!(extract_binary("NEST-9.9.9-windows-x64.zip", zbuf.get_ref()).unwrap(), bin);
+    assert_eq!(extract_binary("NEST-9.9.9-linux-x64.AppImage", &bin).unwrap(), bin);
+    assert!(extract_binary("NEST-9.9.9-linux-x64.tar.gz", &[]).is_err());
+
+    let tmp = TempDir::new("selfupd");
+    let target = tmp.path.join("nest");
+    fs::write(&target, b"old").unwrap();
+    replace_binary(&target, &bin).unwrap();
+    assert_eq!(fs::read(&target).unwrap(), bin);
+    assert!(!tmp.path.join("nest.update.tmp").exists());
+
+    // The AppImage pseudo-platform only matches the AppImage asset.
+    let rels = vec![json!({
+        "tag_name": "v9.9.9", "draft": false, "prerelease": false,
+        "assets": [
+            {"name": "NEST-9.9.9-linux-x64.tar.gz", "browser_download_url": "https://x/t", "size": 1},
+            {"name": "NEST-9.9.9-linux-x64.AppImage", "browser_download_url": "https://x/a", "size": 2},
+        ]
+    })];
+    let picked = releases::select_release(&rels, "0.2.0", "NEST", "linux-appimage");
+    assert!(picked.update_available);
+    assert_eq!(picked.release.unwrap().asset_name.as_deref(), Some("NEST-9.9.9-linux-x64.AppImage"));
+    let picked = releases::select_release(&rels, "9.9.9", "NEST", "linux");
+    assert!(!picked.update_available);
+}

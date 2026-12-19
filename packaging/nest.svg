@@ -12,7 +12,7 @@
     </radialGradient>
   </defs>
   <rect width="256" height="256" rx="52" fill="#040914"/>
-  <circle cx="128" cy="128" r="110" fill="#060b16" stroke="#ff8a3a" stroke-width="4" stroke-dasharray="3 11"/>
+  <circle cx="128" cy="128" r="110" fill="#060b16" stroke="#ff8a3a" stroke-width="4" stroke-dasharray="3.2 11.199" stroke-dashoffset="1.6"/>
   <circle cx="128" cy="128" r="88" fill="url(#bg)" stroke="#eaf3ff" stroke-width="3.5"/>
   <!-- 4 era nodes (Undercity, Phobos/Deimos, Deep Layer, Open Sky) -->
   <circle cx="128" cy="56" r="10.5" fill="#ff9b3a"/>
