@@ -316,6 +316,7 @@ impl NestApp {
         self.screen = next;
         self.binding_key = None;
         self.top_focus = None;
+        self.st.coll.action_focus = None;
     }
 
     /// The old `handleNav`.
@@ -488,8 +489,9 @@ impl eframe::App for NestApp {
         // Pointer use switches prompts back to mouse/keyboard style, like the old click handler.
         if ctx.input(|i| i.pointer.any_pressed()) {
             self.input.kind = input::InputKind::Keyboard;
-            // Clicking anywhere leaves the controller top-menu focus (the Menu hint reopens it).
+            // Clicking anywhere leaves the controller top-menu and collection action focus.
             self.top_focus = None;
+            self.st.coll.action_focus = None;
             if screens::boot::active(self) {
                 screens::boot::skip(self);
             }

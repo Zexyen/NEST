@@ -18,6 +18,16 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
 
+/// Controller/keyboard focus target in the right-hand actions column.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ActionFocus {
+    Primary,
+    Update,
+    Briefing,
+    Settings,
+    Mods,
+}
+
 #[derive(Default)]
 pub struct State {
     /// `lastHeroKey`: `id:cover` of the hero on screen; a change replays `heroIn` once the
@@ -33,6 +43,8 @@ pub struct State {
     last_sel: Option<usize>,
     prev_sel: Option<usize>,
     sel_since: Option<Instant>,
+    /// Focused button in the right-hand Launch & Mission Briefing area (`None` = title list).
+    pub action_focus: Option<ActionFocus>,
     /// Outlined-text textures (`-webkit-text-stroke`) by face/size/scale/text.
     outlines: HashMap<String, (TextureHandle, Vec2)>,
 }
@@ -69,31 +81,135 @@ pub fn show(app: &mut NestApp, ui: &mut Ui, stage: &Stage) {
 
     list(app, ui, &p, stage, acc, now);
     let prim = primary_action_for(&t);
-    info(app, ui, &p, stage, &t, acc, &prim, now);
+    let has_primary = prim.0 != Primary::Disabled;
+    let has_update = has_update_cta(&t);
+    let active_focus = if app.top_focus.is_none() && !app.disc_modal {
+        app.st.coll.action_focus.map(|f| resolve_action_focus(f, has_primary, has_update))
+    } else {
+        None
+    };
+    info(app, ui, &p, stage, &t, acc, &prim, active_focus, now);
 
     chrome::topbar(app, ui, stage, acc);
-    let a_label = match prim.0 {
+    let primary_label = match prim.0 {
         Primary::Play => "Launch",
         Primary::Install => "Download",
         Primary::Disc => "Select Disc",
         _ => "Select",
     };
+    let a_label = match active_focus {
+        Some(ActionFocus::Update) => "Update",
+        Some(ActionFocus::Briefing) => "Briefing",
+        Some(ActionFocus::Settings) => "Settings",
+        Some(ActionFocus::Mods) => "Mods",
+        _ => primary_label,
+    };
+    let b_label = if active_focus.is_some() { "List" } else { "Title" };
     let hints = [
         Hint::new(Btn::A, a_label),
         Hint::new(Btn::X, "Briefing"),
         Hint::new(Btn::Lb, ""),
         Hint::new(Btn::Rb, "Era"),
         Hint::new(Btn::Menu, "Menu"),
-        Hint::new(Btn::B, "Title").right(),
+        Hint::new(Btn::B, b_label).right(),
     ];
     match chrome::hints(app, ui, stage, &hints) {
-        Some(0) => common::run_primary(app, prim.0),
+        Some(0) => activate_action(app, active_focus.unwrap_or(ActionFocus::Primary)),
         Some(1) => app.go(Screen::Mis),
         Some(2) => common::jump_era(app, -1),
         Some(3) => common::jump_era(app, 1),
         Some(4) => chrome::open_top_menu(app),
-        Some(5) => app.go(Screen::Title),
+        Some(5) => {
+            if active_focus.is_some() {
+                app.st.coll.action_focus = None;
+                app.sfx(Sfx::Back);
+            } else {
+                app.go(Screen::Title);
+            }
+        }
         _ => {}
+    }
+}
+
+fn has_update_cta(t: &Value) -> bool {
+    t["installed"] == true && t["download"]["update_available"] == true && t["download"]["busy"] != true
+}
+
+fn first_action_focus(has_primary: bool, has_update: bool) -> ActionFocus {
+    if has_primary {
+        ActionFocus::Primary
+    } else if has_update {
+        ActionFocus::Update
+    } else {
+        ActionFocus::Briefing
+    }
+}
+
+fn resolve_action_focus(focus: ActionFocus, has_primary: bool, has_update: bool) -> ActionFocus {
+    match focus {
+        ActionFocus::Primary if !has_primary => first_action_focus(false, has_update),
+        ActionFocus::Update if !has_update => first_action_focus(has_primary, false),
+        _ => focus,
+    }
+}
+
+/// Move focus within the right-hand actions column; `None` returns focus to the title list.
+fn step_action_focus(cur: ActionFocus, a: Nav, has_primary: bool, has_update: bool) -> Option<ActionFocus> {
+    match a {
+        Nav::Left => match cur {
+            ActionFocus::Mods => Some(ActionFocus::Settings),
+            _ => None,
+        },
+        Nav::Right => match cur {
+            ActionFocus::Settings => Some(ActionFocus::Mods),
+            _ => Some(cur),
+        },
+        Nav::Down => Some(match cur {
+            ActionFocus::Primary => if has_update { ActionFocus::Update } else { ActionFocus::Briefing },
+            ActionFocus::Update => ActionFocus::Briefing,
+            ActionFocus::Briefing => ActionFocus::Settings,
+            ActionFocus::Settings | ActionFocus::Mods => cur,
+        }),
+        Nav::Up => Some(match cur {
+            ActionFocus::Settings | ActionFocus::Mods => ActionFocus::Briefing,
+            ActionFocus::Briefing => {
+                if has_update {
+                    ActionFocus::Update
+                } else if has_primary {
+                    ActionFocus::Primary
+                } else {
+                    ActionFocus::Briefing
+                }
+            }
+            ActionFocus::Update => if has_primary { ActionFocus::Primary } else { ActionFocus::Update },
+            ActionFocus::Primary => ActionFocus::Primary,
+        }),
+        _ => Some(cur),
+    }
+}
+
+fn activate_action(app: &mut NestApp, action: ActionFocus) {
+    match action {
+        ActionFocus::Primary => {
+            let kind = primary_action_for(app.cur()).0;
+            common::run_primary(app, kind);
+        }
+        ActionFocus::Update => {
+            let t = app.cur().clone();
+            let name = s(&t["release"]["app_name"]).to_string();
+            app.sfx(Sfx::Confirm);
+            app.toast(&format!("Downloading {name}..."), false);
+            app.api("game/install", json!({ "game": s(&t["id"]) }));
+        }
+        ActionFocus::Briefing => app.go(Screen::Mis),
+        ActionFocus::Settings => {
+            app.set_scope = common::scope_for_cur(app);
+            app.go(Screen::Settings);
+        }
+        ActionFocus::Mods => {
+            app.set_scope = common::scope_for_cur(app);
+            app.go(Screen::Mods);
+        }
     }
 }
 
@@ -103,21 +219,53 @@ pub fn nav(app: &mut NestApp, a: Nav) {
     if n == 0 {
         return;
     }
+    let has_primary = primary_action_for(app.cur()).0 != Primary::Disabled;
+    let has_update = has_update_cta(app.cur());
+    if let Some(raw) = app.st.coll.action_focus {
+        let focus = resolve_action_focus(raw, has_primary, has_update);
+        match a {
+            Nav::Up | Nav::Down | Nav::Left | Nav::Right => {
+                let next = step_action_focus(focus, a, has_primary, has_update);
+                if next != Some(focus) {
+                    app.st.coll.action_focus = next;
+                    app.sfx(Sfx::Move);
+                }
+            }
+            Nav::Select => activate_action(app, focus),
+            Nav::Back => {
+                app.st.coll.action_focus = None;
+                app.sfx(Sfx::Back);
+            }
+            Nav::Briefing => app.go(Screen::Mis),
+            Nav::Lb => {
+                app.st.coll.action_focus = None;
+                common::jump_era(app, -1);
+            }
+            Nav::Rb => {
+                app.st.coll.action_focus = None;
+                common::jump_era(app, 1);
+            }
+            _ => {}
+        }
+        return;
+    }
     match a {
-        Nav::Down | Nav::Right => {
+        Nav::Down => {
             app.sel_idx = (app.sel_idx + 1) % n;
             app.sfx(Sfx::Move);
         }
-        Nav::Up | Nav::Left => {
+        Nav::Up => {
             app.sel_idx = (app.sel_idx + n - 1) % n;
             app.sfx(Sfx::Move);
         }
+        Nav::Right => {
+            app.st.coll.action_focus = Some(first_action_focus(has_primary, has_update));
+            app.sfx(Sfx::Move);
+        }
+        Nav::Left => {}
         Nav::Lb => common::jump_era(app, -1),
         Nav::Rb => common::jump_era(app, 1),
-        Nav::Select => {
-            let kind = primary_action_for(app.cur()).0;
-            common::run_primary(app, kind);
-        }
+        Nav::Select => activate_action(app, ActionFocus::Primary),
         Nav::Briefing => app.go(Screen::Mis),
         Nav::Back => app.go(Screen::Title),
         _ => {}
@@ -131,6 +279,7 @@ fn track_selection(app: &mut NestApp, t: &Value, now: Instant) {
         if st.last_sel.is_some() {
             st.prev_sel = st.last_sel;
             st.sel_since = Some(now);
+            st.action_focus = None;
         }
         st.last_sel = Some(app.sel_idx);
     }
@@ -488,7 +637,7 @@ fn chip(p: &Painter, left: Pos2, text: &str, color: Color32) -> f32 {
 /// `#coll-info`: mission line, title, code, chips and status, synopsis, readiness, download
 /// progress and the action buttons.
 #[allow(clippy::too_many_arguments)]
-fn info(app: &mut NestApp, ui: &mut Ui, p: &Painter, stage: &Stage, t: &Value, acc: Color32, prim: &(Primary, String, CtaStyle), now: Instant) {
+fn info(app: &mut NestApp, ui: &mut Ui, p: &Painter, stage: &Stage, t: &Value, acc: Color32, prim: &(Primary, String, CtaStyle), focus: Option<ActionFocus>, now: Instant) {
     let left = stage.rect.min.x + stage.w - stage.pad_x - stage.info_w;
     let w = stage.info_w;
     let mut y = stage.rect.min.y + stage.info_top;
@@ -568,30 +717,28 @@ fn info(app: &mut NestApp, ui: &mut Ui, p: &Painter, stage: &Stage, t: &Value, a
     let (kind, label, style) = prim;
     let primary = Rect::from_min_size(Pos2::new(left, y), Vec2::new(w, 56.0));
     let (size, k) = if *kind == Primary::Disabled { (15.0, None) } else { (18.0, Some(if keyboard { "ENTER" } else { "A" })) };
-    if cta(ui, primary, label, Look::Solid(*style), size, 22.0, 0.2, k, acc) {
-        common::run_primary(app, *kind);
+    if cta(ui, primary, label, Look::Solid(*style), size, 22.0, 0.2, k, acc, focus == Some(ActionFocus::Primary)) {
+        activate_action(app, ActionFocus::Primary);
     }
     y += 56.0 + 10.0;
-    if t["installed"] == true && dl["update_available"] == true && dl["busy"] != true {
+    if has_update_cta(t) {
         let r = Rect::from_min_size(Pos2::new(left, y), Vec2::new(w, 44.0));
-        if cta(ui, r, &format!("⬇ UPDATE TO v{}", s(&dl["latest_version"])), Look::Solid(CtaStyle::Warn), 14.0, 22.0, 0.2, None, acc) {
-            let name = s(&t["release"]["app_name"]).to_string();
-            app.sfx(Sfx::Confirm);
-            app.toast(&format!("Downloading {name}..."), false);
-            app.api("game/install", json!({ "game": s(&t["id"]) }));
+        if cta(ui, r, &format!("⬇ UPDATE TO v{}", s(&dl["latest_version"])), Look::Solid(CtaStyle::Warn), 14.0, 22.0, 0.2, None, acc, focus == Some(ActionFocus::Update)) {
+            activate_action(app, ActionFocus::Update);
         }
         y += 44.0 + 10.0;
     }
-    if cta(ui, Rect::from_min_size(Pos2::new(left, y), Vec2::new(w, 44.0)), "MISSION BRIEFING", Look::Ghost, 14.0, 22.0, 0.2, Some("X"), acc) {
-        app.go(Screen::Mis);
+    if cta(ui, Rect::from_min_size(Pos2::new(left, y), Vec2::new(w, 44.0)), "MISSION BRIEFING", Look::Ghost, 14.0, 22.0, 0.2, Some("X"), acc, focus == Some(ActionFocus::Briefing)) {
+        activate_action(app, ActionFocus::Briefing);
     }
     y += 44.0 + 10.0;
     let half = (w - 10.0) / 2.0;
-    let settings = cta(ui, Rect::from_min_size(Pos2::new(left, y), Vec2::new(half, 44.0)), "SETTINGS", Look::Ghost, 13.0, 14.0, 0.14, None, acc);
-    let mods = cta(ui, Rect::from_min_size(Pos2::new(left + half + 10.0, y), Vec2::new(half, 44.0)), "MODS", Look::Ghost, 13.0, 14.0, 0.14, None, acc);
-    if settings || mods {
-        app.set_scope = common::scope_for_cur(app);
-        app.go(if settings { Screen::Settings } else { Screen::Mods });
+    let settings = cta(ui, Rect::from_min_size(Pos2::new(left, y), Vec2::new(half, 44.0)), "SETTINGS", Look::Ghost, 13.0, 14.0, 0.14, None, acc, focus == Some(ActionFocus::Settings));
+    let mods = cta(ui, Rect::from_min_size(Pos2::new(left + half + 10.0, y), Vec2::new(half, 44.0)), "MODS", Look::Ghost, 13.0, 14.0, 0.14, None, acc, focus == Some(ActionFocus::Mods));
+    if settings {
+        activate_action(app, ActionFocus::Settings);
+    } else if mods {
+        activate_action(app, ActionFocus::Mods);
     }
 }
 
@@ -627,10 +774,11 @@ enum Look {
 /// `.cta` (and `.ghost` / `.dis` / `.warn` / `.live`): a button with its top-right and bottom-left
 /// corners cut, the label at `pad` from the left and an optional `.k` key hint on the right.
 #[allow(clippy::too_many_arguments)]
-fn cta(ui: &mut Ui, rect: Rect, label: &str, look: Look, size: f32, pad: f32, spacing: f32, k: Option<&str>, acc: Color32) -> bool {
+fn cta(ui: &mut Ui, rect: Rect, label: &str, look: Look, size: f32, pad: f32, spacing: f32, k: Option<&str>, acc: Color32, focused: bool) -> bool {
     let enabled = look != Look::Solid(CtaStyle::Dis);
     let r = if enabled { common::hit(ui, rect, ("coll-cta", label)) } else { ui.interact(rect, ui.scope_id().with(("coll-cta", label)), Sense::hover()) };
-    let hot = enabled && r.hovered();
+    let focused = enabled && focused;
+    let hot = enabled && (r.hovered() || focused);
     let rect = if r.is_pointer_button_down_on() { Rect::from_center_size(rect.center(), rect.size() * 0.99) } else { rect };
     let p = ui.painter();
     let (bg, col) = match look {
@@ -642,6 +790,9 @@ fn cta(ui: &mut Ui, rect: Rect, label: &str, look: Look, size: f32, pad: f32, sp
     };
     let bg = if hot && look != Look::Ghost { brighten(bg, 1.12) } else { bg };
     let cut = 16.0;
+    if focused {
+        draw::glow(p, rect.expand(3.5), alpha(acc, 0.5), 14.0, 0.0);
+    }
     draw::poly(p, draw::slanted(rect, cut), bg, Stroke::NONE);
     if look == Look::Ghost {
         // `outline-offset: -1px`, clipped by the cut corners.
@@ -651,13 +802,17 @@ fn cta(ui: &mut Ui, rect: Rect, label: &str, look: Look, size: f32, pad: f32, sp
     if let Some(k) = k {
         draw::text(p, Pos2::new(rect.max.x - pad - 0.2 * 12.0, rect.center().y), Align2::RIGHT_CENTER, k, Face::Raj700, 12.0, alpha(col, 0.72), 0.2);
     }
+    if focused {
+        p.add(Shape::closed_line(draw::slanted(rect.expand(3.5), cut + 1.5), Stroke::new(2.0, acc)));
+    }
     enabled && r.clicked()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::stop_at;
+    use super::{first_action_focus, resolve_action_focus, step_action_focus, stop_at, ActionFocus};
     use crate::gui::draw::bezier;
+    use crate::gui::input::Nav;
 
     #[test]
     fn curves_and_stops() {
@@ -668,5 +823,34 @@ mod tests {
         assert_eq!(stop_at(&mask, 0.3), 1.0);
         assert!((stop_at(&mask, 0.68) - 0.74).abs() < 1e-3);
         assert_eq!(stop_at(&mask, 1.0), 0.0);
+    }
+
+    #[test]
+    fn action_focus_navigation() {
+        // Playable game without update: Primary -> Briefing -> Settings <-> Mods
+        assert_eq!(first_action_focus(true, false), ActionFocus::Primary);
+        assert_eq!(step_action_focus(ActionFocus::Primary, Nav::Up, true, false), Some(ActionFocus::Primary));
+        assert_eq!(step_action_focus(ActionFocus::Primary, Nav::Down, true, false), Some(ActionFocus::Briefing));
+        assert_eq!(step_action_focus(ActionFocus::Briefing, Nav::Down, true, false), Some(ActionFocus::Settings));
+        assert_eq!(step_action_focus(ActionFocus::Settings, Nav::Right, true, false), Some(ActionFocus::Mods));
+        assert_eq!(step_action_focus(ActionFocus::Mods, Nav::Left, true, false), Some(ActionFocus::Settings));
+        assert_eq!(step_action_focus(ActionFocus::Settings, Nav::Left, true, false), None);
+        assert_eq!(step_action_focus(ActionFocus::Mods, Nav::Up, true, false), Some(ActionFocus::Briefing));
+        assert_eq!(step_action_focus(ActionFocus::Briefing, Nav::Up, true, false), Some(ActionFocus::Primary));
+        assert_eq!(step_action_focus(ActionFocus::Primary, Nav::Left, true, false), None);
+        assert_eq!(step_action_focus(ActionFocus::Briefing, Nav::Left, true, false), None);
+
+        // Playable game with update available: Primary -> Update -> Briefing -> Settings
+        assert_eq!(step_action_focus(ActionFocus::Primary, Nav::Down, true, true), Some(ActionFocus::Update));
+        assert_eq!(step_action_focus(ActionFocus::Update, Nav::Down, true, true), Some(ActionFocus::Briefing));
+        assert_eq!(step_action_focus(ActionFocus::Briefing, Nav::Up, true, true), Some(ActionFocus::Update));
+        assert_eq!(step_action_focus(ActionFocus::Update, Nav::Up, true, true), Some(ActionFocus::Primary));
+        assert_eq!(step_action_focus(ActionFocus::Update, Nav::Left, true, true), None);
+
+        // Disabled primary (not yet recompiled): skips straight to Briefing
+        assert_eq!(first_action_focus(false, false), ActionFocus::Briefing);
+        assert_eq!(step_action_focus(ActionFocus::Briefing, Nav::Up, false, false), Some(ActionFocus::Briefing));
+        assert_eq!(resolve_action_focus(ActionFocus::Primary, false, false), ActionFocus::Briefing);
+        assert_eq!(resolve_action_focus(ActionFocus::Update, true, false), ActionFocus::Primary);
     }
 }

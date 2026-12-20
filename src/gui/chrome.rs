@@ -72,6 +72,7 @@ pub fn open_top_menu(app: &mut NestApp) {
         return;
     }
     let on = active_item(app);
+    app.st.coll.action_focus = None;
     app.top_focus = Some(items.iter().position(|&i| i == on).unwrap_or(0));
     app.sfx(Sfx::Tab);
 }
