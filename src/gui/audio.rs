@@ -1,15 +1,19 @@
-//! UI sound effects (synthesized, as the old Web Audio SFX were) and per-game preview music
+//! UI sound effects (synthesized Raven Comms tactical relay/HUD SFX) and per-game preview music
 //! with crossfades. Audio is optional: with no output device every call is a no-op.
 
 use rodio::{buffer::SamplesBuffer, Decoder, MixerDeviceSink, Player};
 use std::collections::HashMap;
+use std::f32::consts::TAU;
 use std::io::Cursor;
 use std::num::NonZero;
 use std::time::{Duration, Instant};
 
 const SR: u32 = 48_000;
+const SRF: f32 = SR as f32;
 const CROSSFADE: f32 = 0.85;
 const SWITCH_DEBOUNCE: Duration = Duration::from_millis(90);
+/// Scales synthesized SFX to sit cleanly alongside preview music.
+const SFX_TRIM: f32 = 0.95;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Sfx {
@@ -24,57 +28,268 @@ pub enum Sfx {
     BootReady,
 }
 
-struct Pulse {
-    s: f32,
-    d: f32,
+#[derive(Clone, Copy)]
+enum Wave {
+    Sine,
+    Tri,
+    Square,
+    Pulse25,
+    Saw,
+}
+
+struct Tone {
+    dur: f32,
     f0: f32,
     f1: f32,
     tau: f32,
     amp: f32,
+    wave: Wave,
+    atk: f32,
+    glide: f32,
+    fm_ratio: f32,
+    fm_idx: f32,
+    fm_tau: f32,
 }
 
-const fn p(s: f32, d: f32, f0: f32, f1: f32, tau: f32, amp: f32) -> Pulse {
-    Pulse { s, d, f0, f1, tau, amp }
-}
+impl Tone {
+    const fn new(dur: f32, f0: f32, f1: f32, tau: f32, amp: f32, wave: Wave) -> Self {
+        Self { dur, f0, f1, tau, amp, wave, atk: 0.0005, glide: 0.006, fm_ratio: 0.0, fm_idx: 0.0, fm_tau: 0.015 }
+    }
 
-/// Port of the Web Audio `addPulse`: a sine chirp from f0 to f1 with a fast attack and
-/// exponential decay.
-fn render(len: f32, pulses: &[Pulse]) -> Vec<f32> {
-    let n = (SR as f32 * len).ceil() as usize;
-    let mut out = vec![0f32; n];
-    for o in pulses {
-        let i0 = (o.s * SR as f32) as usize;
-        let cnt = (o.d * SR as f32) as usize;
+    const fn atk(mut self, atk: f32) -> Self {
+        self.atk = atk;
+        self
+    }
+
+    const fn glide(mut self, glide: f32) -> Self {
+        self.glide = glide;
+        self
+    }
+
+    const fn fm(mut self, ratio: f32, idx: f32, tau: f32) -> Self {
+        self.fm_ratio = ratio;
+        self.fm_idx = idx;
+        self.fm_tau = tau;
+        self
+    }
+
+    fn render(&self) -> Vec<f32> {
+        let n = (self.dur * SRF).ceil() as usize;
+        let mut out = vec![0f32; n];
         let mut ph = 0f32;
-        for i in 0..cnt {
-            if i0 + i >= n {
-                break;
+        let mut mph = 0f32;
+        let atk = self.atk.max(1e-5);
+        let tau = self.tau.max(1e-5);
+        let glide = self.glide.max(1e-5);
+        let fm_tau = self.fm_tau.max(1e-5);
+        for (i, slot) in out.iter_mut().enumerate() {
+            let t = i as f32 / SRF;
+            let f = self.f1 + (self.f0 - self.f1) * (-t / glide).exp();
+            ph += TAU * f / SRF;
+            let mod_v = if self.fm_idx != 0.0 && self.fm_ratio != 0.0 {
+                mph += TAU * (f * self.fm_ratio) / SRF;
+                mph.sin() * self.fm_idx * (-t / fm_tau).exp()
+            } else {
+                0.0
+            };
+            let mut env = (t / atk).min(1.0) * (-t / tau).exp();
+            let rem = (n - 1 - i) as f32 / SRF;
+            if rem < 0.003 {
+                env *= rem / 0.003;
             }
-            let t = i as f32 / SR as f32;
-            let f = o.f1 + (o.f0 - o.f1) * (-t / 0.005).exp();
-            ph += 2.0 * std::f32::consts::PI * f / SR as f32;
-            let env = (t / 0.0015).min(1.0) * (-t / o.tau).exp();
-            out[i0 + i] += ph.sin() * env * o.amp;
+            *slot = osc(self.wave, ph + mod_v) * env * self.amp;
         }
+        out
+    }
+}
+
+fn osc(wave: Wave, ph: f32) -> f32 {
+    let p = (ph / TAU).rem_euclid(1.0);
+    match wave {
+        Wave::Sine => ph.sin(),
+        Wave::Tri => 4.0 * (p - 0.5).abs() - 1.0,
+        Wave::Square => if p < 0.5 { 1.0 } else { -1.0 },
+        Wave::Pulse25 => if p < 0.25 { 1.0 } else { -1.0 },
+        Wave::Saw => 2.0 * p - 1.0,
+    }
+}
+
+fn biquad(samples: &[f32], b0: f32, b1: f32, b2: f32, a0: f32, a1: f32, a2: f32) -> Vec<f32> {
+    let (b0, b1, b2, a1, a2) = (b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0);
+    let (mut x1, mut x2, mut y1, mut y2) = (0f32, 0f32, 0f32, 0f32);
+    let mut out = vec![0f32; samples.len()];
+    for (dst, &x0) in out.iter_mut().zip(samples) {
+        let y0 = b0 * x0 + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+        *dst = y0;
+        x2 = x1;
+        x1 = x0;
+        y2 = y1;
+        y1 = y0;
     }
     out
 }
 
-fn synth(s: Sfx) -> Vec<f32> {
-    match s {
-        Sfx::Move => render(0.045, &[p(0.0, 0.04, 980.0, 720.0, 0.012, 0.16)]),
-        Sfx::Step => render(0.055, &[p(0.0, 0.05, 1180.0, 880.0, 0.016, 0.18)]),
-        Sfx::Tab => render(0.08, &[p(0.0, 0.04, 660.0, 620.0, 0.015, 0.15), p(0.032, 0.045, 990.0, 930.0, 0.018, 0.16)]),
-        Sfx::Confirm => render(0.11, &[p(0.0, 0.05, 760.0, 740.0, 0.02, 0.18), p(0.04, 0.07, 1140.0, 1100.0, 0.028, 0.2)]),
-        Sfx::Back => render(0.09, &[p(0.0, 0.045, 760.0, 620.0, 0.018, 0.16), p(0.035, 0.05, 520.0, 420.0, 0.02, 0.15)]),
-        Sfx::Denied => render(0.14, &[p(0.0, 0.06, 240.0, 200.0, 0.025, 0.22), p(0.065, 0.07, 210.0, 170.0, 0.025, 0.2)]),
-        Sfx::Sortie => render(
-            0.26,
-            &[p(0.0, 0.08, 620.0, 587.0, 0.03, 0.22), p(0.045, 0.09, 820.0, 784.0, 0.035, 0.24), p(0.09, 0.16, 1095.0, 1046.0, 0.055, 0.26)],
-        ),
-        Sfx::BootStep => render(0.042, &[p(0.0, 0.036, 1320.0, 1180.0, 0.011, 0.11)]),
-        Sfx::BootReady => render(0.24, &[p(0.0, 0.075, 880.0, 880.0, 0.028, 0.15), p(0.055, 0.16, 1320.0, 1318.0, 0.06, 0.17)]),
+fn biquad_bp(samples: &[f32], freq: f32, q: f32) -> Vec<f32> {
+    let w0 = TAU * freq / SRF;
+    let alpha = w0.sin() / (2.0 * q);
+    biquad(samples, alpha, 0.0, -alpha, 1.0 + alpha, -2.0 * w0.cos(), 1.0 - alpha)
+}
+
+fn biquad_lp(samples: &[f32], freq: f32, q: f32) -> Vec<f32> {
+    let w0 = TAU * freq / SRF;
+    let cw = w0.cos();
+    let alpha = w0.sin() / (2.0 * q);
+    let half = (1.0 - cw) * 0.5;
+    biquad(samples, half, 1.0 - cw, half, 1.0 + alpha, -2.0 * cw, 1.0 - alpha)
+}
+
+fn biquad_hp(samples: &[f32], freq: f32, q: f32) -> Vec<f32> {
+    let w0 = TAU * freq / SRF;
+    let cw = w0.cos();
+    let alpha = w0.sin() / (2.0 * q);
+    let half = (1.0 + cw) * 0.5;
+    biquad(samples, half, -(1.0 + cw), half, 1.0 + alpha, -2.0 * cw, 1.0 - alpha)
+}
+
+/// Band-limits tones to a tactical field-comms mid-range without losing transient punch.
+fn radio_band(samples: &[f32]) -> Vec<f32> {
+    let lp = biquad_lp(samples, 3600.0, 0.9);
+    biquad_hp(&lp, 220.0, 0.707)
+}
+
+fn noise_burst(dur: f32, tau: f32, amp: f32, bp_freq: f32, bp_q: f32, mut seed: u32) -> Vec<f32> {
+    let n = (dur * SRF).ceil() as usize;
+    let mut raw = vec![0f32; n];
+    for slot in &mut raw {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        *slot = (seed as f32 / 2_147_483_648.0) - 1.0;
     }
+    let mut filtered = biquad_bp(&raw, bp_freq, bp_q);
+    for (i, slot) in filtered.iter_mut().enumerate() {
+        let t = i as f32 / SRF;
+        let env = (t / 0.0005).min(1.0) * (-t / tau).exp();
+        *slot *= env * amp;
+    }
+    filtered
+}
+
+fn mix_into(dst: &mut [f32], src: &[f32], offset_s: f32) {
+    let i0 = (offset_s * SRF) as usize;
+    for (i, &v) in src.iter().enumerate() {
+        if let Some(slot) = dst.get_mut(i0 + i) {
+            *slot += v;
+        }
+    }
+}
+
+fn blank(dur: f32) -> Vec<f32> {
+    vec![0f32; (dur * SRF).ceil() as usize]
+}
+
+fn synth(s: Sfx) -> Vec<f32> {
+    let mut out = match s {
+        Sfx::Move => {
+            let mut b = blank(0.040);
+            mix_into(&mut b, &noise_burst(0.012, 0.0026, 0.48, 2400.0, 2.2, 501), 0.0);
+            mix_into(
+                &mut b,
+                &Tone::new(0.024, 1280.0, 960.0, 0.0055, 0.22, Wave::Tri).atk(0.0004).glide(0.003).fm(2.3, 0.8, 0.004).render(),
+                0.0,
+            );
+            b
+        }
+        Sfx::Step => {
+            let mut b = blank(0.040);
+            mix_into(&mut b, &noise_burst(0.010, 0.0020, 0.50, 3200.0, 2.8, 502), 0.0);
+            mix_into(
+                &mut b,
+                &Tone::new(0.022, 1720.0, 1400.0, 0.005, 0.20, Wave::Tri).atk(0.0003).glide(0.002).fm(2.1, 0.6, 0.003).render(),
+                0.0,
+            );
+            b
+        }
+        Sfx::Tab => {
+            let mut b = blank(0.090);
+            mix_into(&mut b, &noise_burst(0.024, 0.0055, 0.36, 2200.0, 1.8, 503), 0.0);
+            let mut body = blank(0.090);
+            mix_into(&mut body, &Tone::new(0.032, 820.0, 820.0, 0.009, 0.22, Wave::Pulse25).render(), 0.004);
+            mix_into(&mut body, &Tone::new(0.046, 1230.0, 1230.0, 0.012, 0.22, Wave::Pulse25).render(), 0.030);
+            mix_into(&mut b, &radio_band(&body), 0.0);
+            b
+        }
+        Sfx::Confirm => {
+            let mut b = blank(0.120);
+            mix_into(&mut b, &noise_burst(0.014, 0.0028, 0.42, 2800.0, 2.0, 504), 0.0);
+            let mut body = blank(0.120);
+            mix_into(
+                &mut body,
+                &Tone::new(0.036, 980.0, 980.0, 0.012, 0.24, Wave::Pulse25).atk(0.0004).fm(1.5, 0.4, 0.006).render(),
+                0.0,
+            );
+            mix_into(&mut body, &Tone::new(0.068, 1470.0, 1470.0, 0.020, 0.26, Wave::Pulse25).atk(0.0004).render(), 0.032);
+            mix_into(&mut b, &radio_band(&body), 0.0);
+            mix_into(&mut b, &noise_burst(0.014, 0.0032, 0.24, 3400.0, 2.2, 505), 0.072);
+            b
+        }
+        Sfx::Back => {
+            let mut b = blank(0.090);
+            mix_into(&mut b, &noise_burst(0.016, 0.0035, 0.36, 2000.0, 2.0, 506), 0.0);
+            let mut body = blank(0.090);
+            mix_into(&mut body, &Tone::new(0.034, 960.0, 720.0, 0.010, 0.23, Wave::Pulse25).glide(0.007).render(), 0.0);
+            mix_into(&mut body, &Tone::new(0.046, 620.0, 440.0, 0.014, 0.23, Wave::Pulse25).glide(0.009).render(), 0.030);
+            mix_into(&mut b, &radio_band(&body), 0.0);
+            b
+        }
+        Sfx::Denied => {
+            let mut b = blank(0.160);
+            for (off, f) in [(0.0, 210.0), (0.070, 175.0)] {
+                let r1 = Tone::new(0.056, f, f * 0.96, 0.022, 0.32, Wave::Saw).atk(0.0008).glide(0.004).render();
+                let r2 = Tone::new(0.056, f * 1.48, f * 1.44, 0.018, 0.20, Wave::Square).atk(0.0008).glide(0.004).render();
+                let sum: Vec<f32> = r1.iter().zip(&r2).map(|(a, c)| a + c).collect();
+                mix_into(&mut b, &biquad_lp(&sum, 1400.0, 1.8), off);
+                mix_into(&mut b, &noise_burst(0.016, 0.004, 0.26, 1600.0, 2.0, 507), off);
+            }
+            b
+        }
+        Sfx::BootStep => {
+            let mut b = blank(0.036);
+            mix_into(&mut b, &noise_burst(0.009, 0.0018, 0.38, 3600.0, 2.8, 508), 0.0);
+            let t = Tone::new(0.022, 1580.0, 1580.0, 0.0055, 0.18, Wave::Pulse25).atk(0.0003).render();
+            mix_into(&mut b, &biquad_lp(&t, 3600.0, 0.707), 0.0);
+            b
+        }
+        Sfx::BootReady => {
+            let mut b = blank(0.280);
+            mix_into(&mut b, &noise_burst(0.020, 0.0045, 0.34, 2600.0, 2.0, 509), 0.0);
+            let mut body = blank(0.280);
+            mix_into(&mut body, &Tone::new(0.060, 880.0, 880.0, 0.020, 0.22, Wave::Pulse25).render(), 0.008);
+            mix_into(
+                &mut body,
+                &Tone::new(0.170, 1318.5, 1318.5, 0.055, 0.24, Wave::Pulse25).fm(2.0, 0.35, 0.015).render(),
+                0.058,
+            );
+            mix_into(&mut b, &radio_band(&body), 0.0);
+            mix_into(&mut b, &noise_burst(0.018, 0.004, 0.22, 3200.0, 2.2, 510), 0.160);
+            b
+        }
+        Sfx::Sortie => {
+            let mut b = blank(0.340);
+            mix_into(&mut b, &noise_burst(0.024, 0.0055, 0.34, 2400.0, 2.0, 511), 0.0);
+            let mut body = blank(0.340);
+            for (off, f, d, tau) in [(0.006, 587.3, 0.055, 0.018), (0.054, 880.0, 0.065, 0.022), (0.104, 1174.7, 0.190, 0.065)] {
+                mix_into(&mut body, &Tone::new(d, f, f, tau, 0.25, Wave::Pulse25).fm(1.5, 0.4, 0.012).render(), off);
+            }
+            mix_into(&mut b, &radio_band(&body), 0.0);
+            mix_into(&mut b, &Tone::new(0.170, 200.0, 92.0, 0.048, 0.28, Wave::Sine).atk(0.001).glide(0.025).render(), 0.104);
+            b
+        }
+    };
+    for v in &mut out {
+        *v = (*v * SFX_TRIM).tanh();
+    }
+    out
 }
 
 struct Voice {
@@ -224,4 +439,31 @@ fn open_sink() -> Option<MixerDeviceSink> {
     let mut s = rodio::DeviceSinkBuilder::open_default_sink().ok()?;
     s.log_on_drop(false);
     Some(s)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn all_sfx_render_cleanly() {
+        let all = [
+            Sfx::Move,
+            Sfx::Step,
+            Sfx::Tab,
+            Sfx::Confirm,
+            Sfx::Back,
+            Sfx::Denied,
+            Sfx::Sortie,
+            Sfx::BootStep,
+            Sfx::BootReady,
+        ];
+        for s in all {
+            let buf = synth(s);
+            assert!(!buf.is_empty(), "{s:?} produced empty buffer");
+            assert!(buf.iter().all(|v| v.is_finite()), "{s:?} contains non-finite sample");
+            let peak = buf.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+            assert!(peak > 0.05 && peak <= 1.0, "{s:?} peak out of expected range: {peak}");
+        }
+    }
 }
