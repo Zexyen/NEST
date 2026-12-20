@@ -2,6 +2,22 @@
 
 Launcher for the PlayStation 1, PlayStation 2, and PlayStation Portable *Armored Core* static recompilation projects. Built as a single self-contained native **Rust** binary with its own window (egui), with fonts, bundled covers, and preview music embedded directly in the executable. No browser or other runtime is needed.
 
+![NEST collection screen](docs/screenshots/collection.webp)
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/title.webp" alt="Title screen"></td>
+    <td><img src="docs/screenshots/briefing.webp" alt="Mission Briefing"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/settings.webp" alt="Unified settings"></td>
+    <td><img src="docs/screenshots/mods.webp" alt="Mods"></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/screenshots/discs.webp" alt="Disc library"></td>
+  </tr>
+</table>
+
 ## What it does
 
 - **Collection UI**: HD-collection style title selector across all 11 *Armored Core* titles (4 eras), with an AC6-inspired `MAIN SYSTEM` initialization sequence, native 16:9 / 16:10 / Ultrawide (21:9 & 32:9) scaling, full-bleed cover art, per-game accent tinting, Mission Briefing, Title screen, keyboard, mouse, and gamepad support.
