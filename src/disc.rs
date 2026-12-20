@@ -85,7 +85,8 @@ impl std::error::Error for DiscError {}
 
 impl From<io::Error> for DiscError {
     fn from(e: io::Error) -> Self {
-        DiscError::Other(e.to_string())
+        // A CHD decode error read through `Read` stays a CHD error, so the user sees why.
+        e.downcast::<DiscError>().unwrap_or_else(|e| DiscError::Other(e.to_string()))
     }
 }
 
@@ -390,46 +391,22 @@ fn decompress_zlib(src: &[u8], destlen: usize) -> Result<Vec<u8>, DiscError> {
 }
 
 fn decompress_lzma(src: &[u8], destlen: usize) -> Result<Vec<u8>, DiscError> {
-    let mut cursor = io::Cursor::new(src);
     let mut out = Vec::with_capacity(destlen);
-    // chdman encodes LZMA1 raw streams with lc=3, lp=0, pb=2 (prop byte 93).
-    // Supply a 5-byte LZMA1 header-less options matching libchdr.
-    let mut dict = destlen as u32;
-    if dict < 4096 {
-        dict = 4096;
-    }
+    // chdman writes raw LZMA1 (lc=3, lp=0, pb=2, prop byte 93) with no header and no end
+    // marker, so give the decoder the properties and the exact output size. The size must not
+    // be in the header: `UseProvided` reads only the props byte and the dictionary size.
+    let dict = (destlen as u32).max(4096);
+    let mut framed = Vec::with_capacity(5 + src.len());
+    framed.push(93u8);
+    framed.extend_from_slice(&dict.to_le_bytes());
+    framed.extend_from_slice(src);
     let opts = lzma_rs::decompress::Options {
         unpacked_size: lzma_rs::decompress::UnpackedSize::UseProvided(Some(destlen as u64)),
         memlimit: None,
         allow_incomplete: false,
     };
-    // Build raw LZMA1 stream with exact properties (lc=3, lp=0, pb=2) by calling raw reader.
-    lzma_rs::lzma_decompress_with_options(
-        &mut {
-            let mut framed = Vec::with_capacity(13 + src.len());
-            framed.push(93u8);
-            framed.extend_from_slice(&dict.to_le_bytes());
-            framed.extend_from_slice(&(destlen as u64).to_le_bytes());
-            framed.extend_from_slice(src);
-            io::Cursor::new(framed)
-        },
-        &mut out,
-        &opts,
-    )
-    .or_else(|_| {
-        // Fallback: some encoders emit end-of-payload marker or expect larger dict size
-        out.clear();
-        let big_dict: u32 = 1 << 24;
-        let mut framed = Vec::with_capacity(13 + src.len());
-        framed.push(93u8);
-        framed.extend_from_slice(&big_dict.to_le_bytes());
-        framed.extend_from_slice(&u64::MAX.to_le_bytes());
-        framed.extend_from_slice(src);
-        let mut c = io::Cursor::new(framed);
-        cursor.set_position(0);
-        lzma_rs::lzma_decompress(&mut c, &mut out)
-    })
-    .map_err(|e| DiscError::Chd(format!("lzma decompression failed: {e}")))?;
+    lzma_rs::lzma_decompress_with_options(&mut io::Cursor::new(framed), &mut out, &opts)
+        .map_err(|e| DiscError::Chd(format!("lzma decompression failed: {e}")))?;
 
     if out.len() != destlen {
         out.truncate(destlen);
@@ -1373,7 +1350,7 @@ impl Read for ChdStream {
             };
             let hunk = self
                 .read_hunk(hunk_idx, 0)
-                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
             buf[written..written + step].copy_from_slice(&hunk[hoff..hoff + step]);
             written += step;
             self.pos += step as u64;
