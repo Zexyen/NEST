@@ -45,26 +45,66 @@ impl Default for State {
 
 // ---------------------------------------------------------------- data helpers
 
-fn tabs(app: &NestApp) -> Vec<Value> {
-    app.s["catalog"]["tabs"].as_array().cloned().unwrap_or_default()
+fn row_visible(r: &Value, unified: bool, game: Option<&Value>) -> bool {
+    if r["screen"].as_str().is_some_and(|v| !v.is_empty()) {
+        return false;
+    }
+    if unified {
+        return crate::ini::is_unified_row(r);
+    }
+    !r["games"].as_array().is_some_and(|gs| !game.is_some_and(|g| gs.contains(&g["id"])))
+}
+
+fn visible_tabs(app: &NestApp) -> Vec<Value> {
+    if app.set_scope == "unified" {
+        return vec![json!({ "id": "unified", "title": "UNIFIED" })];
+    }
+    let game = app.title_by_id(&app.set_scope);
+    app.s["catalog"]["tabs"]
+        .as_array()
+        .map(|tabs| {
+            tabs.iter()
+                .filter(|t| t["rows"].as_array().is_some_and(|rows| rows.iter().any(|r| row_visible(r, false, game))))
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// `visibleSettingsRows`.
 fn visible_rows(app: &NestApp) -> Vec<Value> {
-    let Some(tab) = app.s["catalog"]["tabs"].get(app.set_tab) else { return Vec::new() };
-    let unified = app.set_scope == "unified";
-    let game = if unified { None } else { app.title_by_id(&app.set_scope) };
+    if app.set_scope == "unified" {
+        return app.s["catalog"]["tabs"]
+            .as_array()
+            .map(|tabs| {
+                tabs.iter()
+                    .flat_map(|t| t["rows"].as_array().into_iter().flatten())
+                    .filter(|r| row_visible(r, true, None))
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default();
+    }
+    let vtabs = visible_tabs(app);
+    let Some(tab) = vtabs.get(app.set_tab) else { return Vec::new() };
+    let game = app.title_by_id(&app.set_scope);
     tab["rows"]
         .as_array()
-        .map(|rows| {
-            rows.iter()
-                .filter(|r| {
-                    !(r["screen"].as_str().is_some_and(|v| !v.is_empty())
-                        || (unified && r["per_game_only"] == true)
-                        || r["games"].as_array().is_some_and(|gs| !game.is_some_and(|g| gs.contains(&g["id"]))))
-                })
-                .cloned()
-                .collect()
+        .map(|rows| rows.iter().filter(|r| row_visible(r, false, game)).cloned().collect())
+        .unwrap_or_default()
+}
+
+fn row_category_title(app: &NestApp, key: &str) -> String {
+    app.s["catalog"]["tabs"]
+        .as_array()
+        .and_then(|tabs| {
+            tabs.iter().find_map(|t| {
+                t["rows"]
+                    .as_array()?
+                    .iter()
+                    .any(|r| s(&r["key"]) == key)
+                    .then(|| s(&t["title"]).to_string())
+            })
         })
         .unwrap_or_default()
 }
@@ -129,15 +169,19 @@ fn reset_row(app: &mut NestApp) {
 
 /// `reset-tab`.
 fn reset_tab(app: &mut NestApp) {
-    let Some(tab) = tabs(app).get(app.set_tab).cloned() else { return };
+    let Some(tab) = visible_tabs(app).get(app.set_tab).cloned() else { return };
     app.sfx(Sfx::Confirm);
-    let body = if app.set_scope == "unified" {
-        ("settings/unified/defaults", json!({ "tab": tab["id"] }))
+    let (route, body, toast) = if app.set_scope == "unified" {
+        ("settings/unified/defaults", json!({ "tab": "unified" }), "Unified settings reset to defaults.".to_string())
     } else {
-        ("game/settings/defaults", json!({ "game": app.set_scope, "tab": tab["id"] }))
+        (
+            "game/settings/defaults",
+            json!({ "game": app.set_scope, "tab": tab["id"] }),
+            format!("{} settings reset to defaults.", s(&tab["title"])),
+        )
     };
-    if app.api(body.0, body.1).is_some() {
-        app.toast(&format!("{} settings reset to defaults.", s(&tab["title"])), false);
+    if app.api(route, body).is_some() {
+        app.toast(&toast, false);
     }
 }
 
@@ -206,7 +250,8 @@ pub fn show(app: &mut NestApp, ui: &mut Ui, stage: &Stage) {
     chrome::topbar(app, ui, stage, acc);
     common::scope_bar(app, ui, stage, acc);
 
-    let ntabs = tabs(app).len();
+    let vtabs = visible_tabs(app);
+    let ntabs = vtabs.len();
     app.set_tab = app.set_tab.min(ntabs.saturating_sub(1));
     let rows = visible_rows(app);
     app.set_row = app.set_row.min(rows.len().saturating_sub(1));
@@ -215,19 +260,23 @@ pub fn show(app: &mut NestApp, ui: &mut Ui, stage: &Stage) {
     let side_w = (body.width() * 0.26).clamp(410.0, 520.0);
     let main = Rect::from_min_max(body.min, Pos2::new(body.right() - side_w - 24.0, body.bottom()));
     let side = Rect::from_min_max(Pos2::new(body.right() - side_w, body.top()), body.max);
-    main_panel(app, ui, main, acc, &rows);
-    side_column(app, ui, side, acc, rows.get(app.set_row));
+    main_panel(app, ui, main, acc, &vtabs, &rows);
+    side_column(app, ui, side, acc, &vtabs, rows.get(app.set_row));
 
-    let hints = [
-        Hint::new(Btn::Lb, "Switch Tab").with(Btn::Rb).passive(),
-        Hint::new(Btn::Del, "Default"),
-        Hint::new(Btn::Menu, "Menu"),
-        Hint::new(Btn::B, "Collection").right(),
-    ];
+    let mut hints = Vec::new();
+    if ntabs > 1 {
+        hints.push(Hint::new(Btn::Lb, "Switch Tab").with(Btn::Rb).passive());
+    }
+    let del_i = hints.len();
+    hints.push(Hint::new(Btn::Del, "Default"));
+    let menu_i = hints.len();
+    hints.push(Hint::new(Btn::Menu, "Menu"));
+    let back_i = hints.len();
+    hints.push(Hint::new(Btn::B, "Collection").right());
     match chrome::hints(app, ui, stage, &hints) {
-        Some(1) => reset_row(app),
-        Some(2) => chrome::open_top_menu(app),
-        Some(3) => app.go(Screen::Coll),
+        Some(i) if i == del_i => reset_row(app),
+        Some(i) if i == menu_i => chrome::open_top_menu(app),
+        Some(i) if i == back_i => app.go(Screen::Coll),
         _ => {}
     }
     if app.binding_key.is_some() {
@@ -236,22 +285,23 @@ pub fn show(app: &mut NestApp, ui: &mut Ui, stage: &Stage) {
 }
 
 /// `.set-main`: tab strip, rows and footer.
-fn main_panel(app: &mut NestApp, ui: &mut Ui, rect: Rect, acc: Color32, rows: &[Value]) {
+fn main_panel(app: &mut NestApp, ui: &mut Ui, rect: Rect, acc: Color32, vtabs: &[Value], rows: &[Value]) {
     let p = ui.painter().clone();
     common::panel(&p, rect, acc);
     let inner = rect.shrink2(Vec2::new(21.0, 17.0));
     let locked = common::setting_locked(app);
     let vals = common::active_settings_values(app);
+    let unified = app.set_scope == "unified";
 
     // Tab strip (`.stabs`).
     let mut x = inner.left();
     let mut picked = None;
-    for (i, t) in tabs(app).iter().enumerate() {
+    for (i, t) in vtabs.iter().enumerate() {
         let label = s(&t["title"]);
         let w = draw::text_width(&p, label, Face::Orb700, 13.0, 0.14) + 38.0;
         let r = Rect::from_min_size(Pos2::new(x, inner.top()), Vec2::new(w, 34.0));
         let resp = common::hit(ui, r, ("stab", i));
-        if resp.clicked() {
+        if resp.clicked() && vtabs.len() > 1 {
             picked = Some(i);
         }
         let hov = resp.hovered();
@@ -276,17 +326,21 @@ fn main_panel(app: &mut NestApp, ui: &mut Ui, rect: Rect, acc: Color32, rows: &[
     let foot_top = inner.bottom() - 46.0;
     p.line_segment([Pos2::new(inner.left(), foot_top), Pos2::new(inner.right(), foot_top)], Stroke::new(1.0, rgba(255, 255, 255, 0.08)));
     let fy = inner.bottom() - 18.0;
-    let note = if app.set_scope == "unified" {
-        "Changes automatically sync to all games using Unified Settings."
+    let game_uses_unified = !unified && app.title_by_id(&app.set_scope).is_some_and(|g| g["settings"]["use_unified"] == true);
+    let note = if unified {
+        "Syncs resolution, aspect ratio, volume, and audio output to unified games."
     } else if locked {
         "Game is running — settings are locked."
+    } else if game_uses_unified {
+        "Per-game settings edit pc_settings.ini; unified display & audio stay synced."
     } else {
         "Editing per-game pc_settings.ini directly."
     };
     draw::text(&p, Pos2::new(inner.left(), fy), Align2::LEFT_CENTER, note, Face::Raj600, 14.0, theme::DIM, 0.08);
-    let tab_w = common::smbtn_width(&p, "RESET TAB", 12.0, 14.0);
+    let reset_lbl = if unified { "RESET ALL" } else { "RESET TAB" };
+    let tab_w = common::smbtn_width(&p, reset_lbl, 12.0, 14.0);
     let tab_r = Rect::from_min_size(Pos2::new(inner.right() - tab_w, fy - 18.0), Vec2::new(tab_w, 36.0));
-    if common::smbtn(ui, tab_r, "RESET TAB", false, acc, !locked) {
+    if common::smbtn(ui, tab_r, reset_lbl, false, acc, !locked) {
         reset_tab(app);
     }
     let cur_key = rows.get(app.set_row).map(|r| s(&r["key"]).to_string());
@@ -414,6 +468,22 @@ fn main_panel(app: &mut NestApp, ui: &mut Ui, rect: Rect, acc: Color32, rows: &[
         }
     }
 
+    if unified {
+        let info_top = list.top() + rows.len() as f32 * ROW_H - scroll + 20.0;
+        let info_w = list.width() - 6.0;
+        let msg = "Controls, keyboard bindings, graphics, frame rate, and other project-specific options are configured individually per project. Select a game in the scope bar above to edit them.";
+        let g = para(&rp, msg, Face::Raj500, 15.0, 1.4, hex(0x9fb5d1), info_w - 32.0);
+        let box_h = 14.0 + 14.0 + 6.0 + g.size().y + 14.0;
+        let box_r = Rect::from_min_size(Pos2::new(list.left(), info_top), Vec2::new(info_w, box_h));
+        if box_r.bottom() <= list.bottom() {
+            rp.rect_filled(box_r, 0.0, rgba(2, 8, 18, 0.52));
+            rp.rect_stroke(box_r, 0.0, Stroke::new(1.0, rgba(255, 255, 255, 0.08)), egui::StrokeKind::Inside);
+            rp.rect_filled(Rect::from_min_size(box_r.min, Vec2::new(3.0, box_h)), 0.0, alpha(acc, 0.65));
+            draw::text(&rp, Pos2::new(box_r.left() + 16.0, box_r.top() + 20.0), Align2::LEFT_CENTER, "PER-PROJECT SETTINGS", Face::Orb700, 11.0, hex(0x8bb4e2), 0.22);
+            rp.galley(Pos2::new(box_r.left() + 16.0, box_r.top() + 34.0), g, Color32::WHITE);
+        }
+    }
+
     if let Some((key, d)) = step {
         common::step_setting(app, &key, d);
     } else if let Some(i) = row_click {
@@ -428,12 +498,13 @@ fn main_panel(app: &mut NestApp, ui: &mut Ui, rect: Rect, acc: Color32, rows: &[
 }
 
 /// `.set-side`: setting inspector and shared disc folder card.
-fn side_column(app: &mut NestApp, ui: &mut Ui, rect: Rect, acc: Color32, cur: Option<&Value>) {
+fn side_column(app: &mut NestApp, ui: &mut Ui, rect: Rect, acc: Color32, vtabs: &[Value], cur: Option<&Value>) {
     let p = ui.painter().clone();
     let vals = common::active_settings_values(app);
     let inner_w = rect.width() - 42.0;
     let left = rect.left() + 21.0;
     let right = rect.right() - 21.0;
+    let unified = app.set_scope == "unified";
 
     // Setting inspector.
     let body = para(&p, cur.map_or("", |r| s(&r["help"])), Face::Raj500, 16.0, 1.45, hex(0xb4c7de), inner_w);
@@ -442,7 +513,11 @@ fn side_column(app: &mut NestApp, ui: &mut Ui, rect: Rect, acc: Color32, cur: Op
     let r1 = Rect::from_min_size(rect.min, Vec2::new(rect.width(), h));
     common::panel(&p, r1, acc);
     let mut y = r1.top() + 17.0;
-    let tab_title = tabs(app).get(app.set_tab).map(|t| s(&t["title"]).to_string()).unwrap_or_default();
+    let tab_title = if unified {
+        cur.map(|r| row_category_title(app, s(&r["key"]))).filter(|t| !t.is_empty()).unwrap_or_else(|| "UNIFIED".into())
+    } else {
+        vtabs.get(app.set_tab).map(|t| s(&t["title"]).to_string()).unwrap_or_default()
+    };
     common::panel_h4(&p, left, right, y, "SETTING INSPECTOR", &tab_title);
     y += 25.0;
     if let Some(r) = cur {
@@ -470,21 +545,31 @@ fn side_column(app: &mut NestApp, ui: &mut Ui, rect: Rect, acc: Color32, cur: Op
         y += 36.0;
     }
     y += 12.0;
-    let aspect = vals["aspect"].as_str().filter(|v| !v.is_empty()).unwrap_or("4:3");
-    let hdr = if vals["hdr"].as_str().unwrap_or("off") == "on" { " · HDR" } else { " · SDR" };
-    let boxes = [
-        ("RESOLUTION", summary_value(app, "resolution", &vals)),
-        ("FRAME RATE", summary_value(app, "frame_rate", &vals)),
-        ("ASPECT / HDR", format!("{aspect}{hdr}")),
-        ("CONTROLS", summary_value(app, "controller_layout", &vals)),
-    ];
+    let boxes = if unified {
+        [
+            ("RESOLUTION", summary_value(app, "resolution", &vals)),
+            ("ASPECT RATIO", summary_value(app, "aspect", &vals)),
+            ("MASTER VOLUME", summary_value(app, "master_volume", &vals)),
+            ("SOUND OUTPUT", summary_value(app, "audio_mode", &vals)),
+        ]
+    } else {
+        let aspect = vals["aspect"].as_str().filter(|v| !v.is_empty()).unwrap_or("4:3");
+        let hdr = if vals["hdr"].as_str().unwrap_or("off") == "on" { " · HDR" } else { " · SDR" };
+        [
+            ("RESOLUTION", summary_value(app, "resolution", &vals)),
+            ("FRAME RATE", summary_value(app, "frame_rate", &vals)),
+            ("ASPECT / HDR", format!("{aspect}{hdr}")),
+            ("CONTROLS", summary_value(app, "controller_layout", &vals)),
+        ]
+    };
     let bw = (inner_w - 10.0) / 2.0;
     for (i, (label, value)) in boxes.iter().enumerate() {
         let b = Rect::from_min_size(Pos2::new(left + (i % 2) as f32 * (bw + 10.0), y + (i / 2) as f32 * 67.0), Vec2::new(bw, 57.0));
         p.rect_filled(b, 0.0, rgba(2, 8, 18, 0.65));
         p.rect_stroke(b, 0.0, Stroke::new(1.0, rgba(255, 255, 255, 0.1)), egui::StrokeKind::Inside);
         draw::text(&p, Pos2::new(b.left() + 12.0, b.top() + 17.0), Align2::LEFT_CENTER, label, Face::Orb700, 10.0, hex(0x7f93b0), 0.18);
-        draw::text(&p, Pos2::new(b.left() + 12.0, b.top() + 36.0), Align2::LEFT_CENTER, value, Face::Raj700, 17.0, Color32::WHITE, 0.06);
+        let fitted = ellipsize(&p, value, Face::Raj700, 17.0, 0.06, bw - 24.0);
+        draw::text(&p, Pos2::new(b.left() + 12.0, b.top() + 36.0), Align2::LEFT_CENTER, &fitted, Face::Raj700, 17.0, Color32::WHITE, 0.06);
     }
 
     // Shared disc folder.
@@ -531,7 +616,7 @@ pub fn nav(app: &mut NestApp, a: Nav) {
     let rows = visible_rows(app);
     let n = rows.len();
     let cur = rows.get(app.set_row);
-    let ntabs = tabs(app).len();
+    let ntabs = visible_tabs(app).len();
     match a {
         Nav::Back => app.go(Screen::Coll),
         Nav::Up | Nav::Down if n > 0 => {
@@ -552,7 +637,7 @@ pub fn nav(app: &mut NestApp, a: Nav) {
                 }
             }
         }
-        Nav::Lb | Nav::Rb if ntabs > 0 => switch_tab(app, (app.set_tab + if a == Nav::Rb { 1 } else { ntabs - 1 }) % ntabs),
+        Nav::Lb | Nav::Rb if ntabs > 1 => switch_tab(app, (app.set_tab + if a == Nav::Rb { 1 } else { ntabs - 1 }) % ntabs),
         Nav::Secondary => {
             if let Some(r) = cur {
                 common::set_setting_value(app, s(&r["key"]), None);
@@ -611,13 +696,41 @@ pub fn capture_binding(app: &mut NestApp, ctx: &egui::Context) {
 
 #[cfg(test)]
 mod tests {
-    use super::js_code;
+    use super::{js_code, row_visible};
     use eframe::egui::Key;
+    use serde_json::{json, Value};
 
     #[test]
     fn js_codes() {
         for (k, code) in [(Key::A, "KeyA"), (Key::Num1, "Digit1"), (Key::ArrowUp, "ArrowUp"), (Key::Space, "Space"), (Key::ShiftLeft, "ShiftLeft"), (Key::F1, "F1"), (Key::OpenBracket, "BracketLeft"), (Key::Quote, "Quote")] {
             assert_eq!(js_code(k), code);
         }
+    }
+
+    #[test]
+    fn unified_rows_only_include_display_and_audio() {
+        let cat: Value = serde_json::from_str(crate::assets::SETTINGS_JSON).unwrap();
+        let unified_keys: Vec<&str> = cat["tabs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|t| t["rows"].as_array().into_iter().flatten())
+            .filter(|r| row_visible(r, true, None))
+            .map(|r| r["key"].as_str().unwrap())
+            .collect();
+        assert_eq!(unified_keys, vec!["resolution", "aspect", "master_volume", "audio_mode"]);
+
+        // Per-game controls and game-specific bindings appear only in their per-game scopes.
+        let ac2 = json!({ "id": "ac2" });
+        let ac3 = json!({ "id": "ac3" });
+        let ctrl_tab = cat["tabs"].as_array().unwrap().iter().find(|t| t["id"] == "controls").unwrap();
+        assert!(ctrl_tab["rows"].as_array().unwrap().iter().all(|r| !row_visible(r, true, None)));
+        assert!(ctrl_tab["rows"].as_array().unwrap().iter().all(|r| row_visible(r, false, Some(&ac2))));
+
+        let kb_tab = cat["tabs"].as_array().unwrap().iter().find(|t| t["id"] == "keyboard").unwrap();
+        let purge = kb_tab["rows"].as_array().unwrap().iter().find(|r| r["key"] == "bind.keyboard.game.purge_weapon").unwrap();
+        assert!(!row_visible(purge, true, None));
+        assert!(!row_visible(purge, false, Some(&ac2)));
+        assert!(row_visible(purge, false, Some(&ac3)));
     }
 }

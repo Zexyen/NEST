@@ -8,6 +8,7 @@
           "key": "resolution",
           "label": "Resolution",
           "kind": "choice",
+          "unified": true,
           "values": ["original", "2x", "3x", "4x", "5x", "6x", "display"],
           "labels": [
             "1x (640x448)",
@@ -34,6 +35,7 @@
           "key": "aspect",
           "label": "Aspect ratio",
           "kind": "choice",
+          "unified": true,
           "values": ["4:3", "16:10", "16:9", "21:9", "32:9", "auto"],
           "labels": ["4:3", "16:10", "16:9", "21:9", "32:9", "Auto (fill window)"],
           "default": "4:3",
@@ -170,6 +172,7 @@
           "key": "hd_textures",
           "label": "HD Texture Pack (Built-in)",
           "kind": "choice",
+          "unified": true,
           "values": ["on", "off"],
           "labels": ["On", "Off"],
           "default": "on",
@@ -180,6 +183,7 @@
           "key": "hd_texture_scale",
           "label": "HD texture scale",
           "kind": "choice",
+          "unified": true,
           "values": ["2x", "4x"],
           "labels": ["2x", "4x"],
           "default": "4x",
@@ -190,6 +194,7 @@
           "key": "hd_fonts",
           "label": "HD UI Fonts",
           "kind": "choice",
+          "unified": true,
           "values": ["on", "off"],
           "labels": ["On", "Off"],
           "default": "on",
@@ -200,6 +205,7 @@
           "key": "texture_pack",
           "label": "Custom texture pack",
           "kind": "choice",
+          "unified": true,
           "values": ["on", "off"],
           "labels": ["On", "Off"],
           "default": "on",
@@ -225,6 +231,7 @@
           "key": "master_volume",
           "label": "Master volume",
           "kind": "slider",
+          "unified": true,
           "min": 0,
           "max": 100,
           "step": 5,
@@ -236,6 +243,7 @@
           "key": "audio_mode",
           "label": "Output mode",
           "kind": "choice",
+          "unified": true,
           "values": ["stereo", "hrtf", "surround_51", "surround_71"],
           "labels": ["Stereo (Original)", "Headphones (3D HRTF)", "5.1 Surround", "7.1 Surround"],
           "default": "stereo",
@@ -254,7 +262,7 @@
           "values": ["classic", "classic_analog", "modern"],
           "labels": ["Classic", "Classic + Analog", "Modern"],
           "default": "classic",
-          "help": "Classic uses original PS2 buttons; Classic + Analog adds dual-stick movement/look; Modern is an AC6-style twin-stick preset. Unsupported presets fall back to Classic."
+          "help": "Classic uses original PS2 buttons; Classic + Analog adds dual-stick movement/look; Modern is an AC6-style twin-stick preset."
         },
         {
           "key": "invert_look_y",
@@ -301,7 +309,7 @@
           "values": ["auto", "playstation", "xbox", "switch", "keyboard"],
           "labels": ["Auto", "PlayStation", "Xbox", "Nintendo Switch", "Keyboard"],
           "default": "auto",
-          "help": "Button icons shown in menus, Key Assign, and the NEST launcher. Auto switches live as you use keyboard or controllers."
+          "help": "Button icons shown in menus and Key Assign. Auto switches live as you use keyboard or controllers."
         }
       ]
     },
@@ -578,15 +586,6 @@
           "labels": ["On", "Off"],
           "default": "on",
           "help": "Locks frame timing to display refresh when VRR is off."
-        },
-        {
-          "key": "update_check",
-          "label": "Check for updates",
-          "kind": "choice",
-          "values": ["on", "off"],
-          "labels": ["On", "Off"],
-          "default": "on",
-          "help": "Automatically check GitHub for newer port releases when NEST opens."
         },
         {
           "key": "ac2_save_dir",

@@ -116,6 +116,12 @@ pub fn write_settings_for_platform(
     Ok(())
 }
 
+/// Whether a catalog row is shared across games via Unified Settings (everything else is per-game).
+pub fn is_unified_row(row: &Value) -> bool {
+    row.get("unified").and_then(Value::as_bool).unwrap_or(false)
+        && !row.get("per_game_only").and_then(Value::as_bool).unwrap_or(false)
+}
+
 pub fn catalog_rows<'a>(catalog: &'a Value, platform: &str) -> BTreeMap<String, &'a Value> {
     let mut out = BTreeMap::new();
     if let Some(tabs) = catalog.get("tabs").and_then(Value::as_array) {

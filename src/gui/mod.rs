@@ -115,7 +115,6 @@ type Callback = Box<dyn FnOnce(&mut NestApp, Result<Value, String>)>;
 
 pub struct NestApp {
     pub l: Arc<NestLauncher>,
-    pub ctx: egui::Context,
     /// Latest launcher state (the old `GET /api/state`).
     pub s: Value,
     pub screen: Screen,
@@ -132,7 +131,6 @@ pub struct NestApp {
     pub tex: Textures,
     pub toast: Option<Toast>,
     pub st: screens::States,
-    pub fullscreen: bool,
     pub screen_changed: Instant,
     last_refresh: Instant,
     /// Bumped by every synchronous refresh; a background refresh started earlier is dropped.
@@ -162,7 +160,6 @@ impl NestApp {
         let sel_idx = s["titles"].as_array().and_then(|t| t.iter().position(|t| t["id"] == "ac2")).unwrap_or(0);
         let mut app = Self {
             l,
-            ctx: cc.egui_ctx.clone(),
             s,
             screen: if opts.title_screen { Screen::Title } else { Screen::Coll },
             sel_idx,
@@ -177,7 +174,6 @@ impl NestApp {
             tex: Textures::new(),
             toast: None,
             st: screens::States::default(),
-            fullscreen: opts.fullscreen,
             screen_changed: Instant::now(),
             last_refresh: Instant::now(),
             state_gen: 0,
@@ -395,11 +391,6 @@ impl NestApp {
             self.toast_for("Restarting NEST...", false, 8000);
             self.close_at = Some(Instant::now() + Duration::from_millis(120));
         }
-    }
-
-    pub fn set_fullscreen(&mut self, on: bool) {
-        self.fullscreen = on;
-        self.ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(on));
     }
 
     pub fn toggle_mute(&mut self) {

@@ -568,25 +568,93 @@ fn test_unified_settings_sync_compatibility_and_overrides() {
     seed.insert("hud.radar.x".into(), "0.88".into());
     ini::write_settings(&launcher.game_settings_path("ac2"), &seed).unwrap();
 
+    // Verify the exact set of unified Settings-screen keys (volume, sound output, resolution, aspect)
+    let settings_unified: Vec<String> = ini::catalog_rows(&launcher.settings_catalog, platform::PLATFORM)
+        .into_iter()
+        .filter(|(_, r)| r.get("screen").is_none() && ini::is_unified_row(r))
+        .map(|(k, _)| k)
+        .collect();
+    assert_eq!(
+        settings_unified,
+        vec!["aspect", "audio_mode", "master_volume", "resolution"]
+    );
+
+    // Non-unified settings (controls, keyboard, graphics, extra display/system) are rejected globally
+    for (key, val) in [
+        ("controller_layout", "classic_analog"),
+        ("bind.keyboard.play.up", "I"),
+        ("frame_rate", "120"),
+        ("fullscreen", "on"),
+        ("antialiasing", "smaa"),
+        ("fps_counter", "on"),
+    ] {
+        assert_eq!(
+            launcher
+                .set_unified_setting(&json!({ "key": key, "value": val }))
+                .unwrap_err()
+                .status,
+            400,
+            "key {key} should be per-game only"
+        );
+    }
+
     launcher
         .set_unified_setting(&json!({ "key": "resolution", "value": "6x" }))
         .unwrap();
     launcher
-        .set_unified_setting(&json!({ "key": "controller_layout", "value": "classic_analog" }))
+        .set_unified_setting(&json!({ "key": "aspect", "value": "16:9" }))
         .unwrap();
+    launcher
+        .set_unified_setting(&json!({ "key": "master_volume", "value": "80" }))
+        .unwrap();
+    launcher
+        .set_unified_setting(&json!({ "key": "audio_mode", "value": "hrtf" }))
+        .unwrap();
+
+    // Per-project controls & keybinds stay distinct and do not break unified mode
+    let ac2_ctrl = launcher
+        .set_game_setting(&json!({ "game": "ac2", "key": "controller_layout", "value": "classic_analog" }))
+        .unwrap();
+    assert_eq!(ac2_ctrl["settings"]["use_unified"], true);
+    let ac2_key = launcher
+        .set_game_setting(&json!({ "game": "ac2", "key": "bind.keyboard.play.up", "value": "I" }))
+        .unwrap();
+    assert_eq!(ac2_key["settings"]["use_unified"], true);
+    let aa_ctrl = launcher
+        .set_game_setting(&json!({ "game": "aa", "key": "controller_layout", "value": "modern" }))
+        .unwrap();
+    assert_eq!(aa_ctrl["settings"]["use_unified"], true);
+    assert_eq!(
+        launcher
+            .set_game_setting(&json!({ "game": "aa", "key": "controller_layout", "value": "classic_analog" }))
+            .unwrap_err()
+            .status,
+        400
+    );
 
     let ac2_vals = ini::read_settings(&launcher.game_settings_path("ac2"));
     let aa_vals = ini::read_settings(&launcher.game_settings_path("aa"));
     assert_eq!(ac2_vals.get("resolution").map(String::as_str), Some("6x"));
     assert_eq!(aa_vals.get("resolution").map(String::as_str), Some("6x"));
+    assert_eq!(ac2_vals.get("aspect").map(String::as_str), Some("16:9"));
+    assert_eq!(aa_vals.get("aspect").map(String::as_str), Some("16:9"));
+    assert_eq!(ac2_vals.get("master_volume").map(String::as_str), Some("80"));
+    assert_eq!(aa_vals.get("master_volume").map(String::as_str), Some("80"));
+    assert_eq!(ac2_vals.get("audio_mode").map(String::as_str), Some("hrtf"));
+    assert_eq!(aa_vals.get("audio_mode").map(String::as_str), Some("hrtf"));
     assert_eq!(
         ac2_vals.get("controller_layout").map(String::as_str),
         Some("classic_analog")
     );
     assert_eq!(
-        aa_vals.get("controller_layout").map(String::as_str),
-        Some("classic")
+        ac2_vals.get("bind.keyboard.play.up").map(String::as_str),
+        Some("I")
     );
+    assert_eq!(
+        aa_vals.get("controller_layout").map(String::as_str),
+        Some("modern")
+    );
+    assert!(!aa_vals.contains_key("bind.keyboard.play.up"));
     assert_eq!(
         ac2_vals.get("hud.radar.x").map(String::as_str),
         Some("0.88")
@@ -600,6 +668,7 @@ fn test_unified_settings_sync_compatibility_and_overrides() {
         Some("off")
     );
 
+    // Overriding a unified setting per game switches that game to custom mode
     launcher
         .set_game_setting(&json!({ "game": "aa", "key": "resolution", "value": "2x" }))
         .unwrap();
@@ -613,30 +682,49 @@ fn test_unified_settings_sync_compatibility_and_overrides() {
         Some("4x")
     );
     assert_eq!(
+        ini::read_settings(&launcher.game_settings_path("ac2"))
+            .get("controller_layout")
+            .map(String::as_str),
+        Some("classic_analog")
+    );
+    assert_eq!(
         ini::read_settings(&launcher.game_settings_path("aa"))
             .get("resolution")
             .map(String::as_str),
         Some("2x")
     );
 
+    // Re-syncing back to unified restores unified settings while keeping per-game controls intact
     launcher
         .set_game_settings_mode(&json!({ "game": "aa", "mode": "unified" }))
         .unwrap();
-    assert_eq!(
-        ini::read_settings(&launcher.game_settings_path("aa"))
-            .get("resolution")
-            .map(String::as_str),
-        Some("4x")
-    );
+    let aa_resynced = ini::read_settings(&launcher.game_settings_path("aa"));
+    assert_eq!(aa_resynced.get("resolution").map(String::as_str), Some("4x"));
+    assert_eq!(aa_resynced.get("controller_layout").map(String::as_str), Some("modern"));
 
-    assert!(!launcher.start_fullscreen());
+    // Resetting all unified settings clears only Settings-screen unified keys, keeping per-game controls and Mods
     launcher
-        .set_unified_setting(&json!({ "key": "fullscreen", "value": "on" }))
+        .set_unified_setting(&json!({ "key": "hd_textures", "value": "off" }))
         .unwrap();
-    assert!(launcher.start_fullscreen());
     launcher
-        .set_unified_setting(&json!({ "key": "fullscreen", "value": "off" }))
+        .reset_unified_tab(&json!({ "tab": "unified" }))
         .unwrap();
+    let ac2_after_reset = ini::read_settings(&launcher.game_settings_path("ac2"));
+    assert!(!ac2_after_reset.contains_key("resolution"));
+    assert!(!ac2_after_reset.contains_key("aspect"));
+    assert!(!ac2_after_reset.contains_key("master_volume"));
+    assert!(!ac2_after_reset.contains_key("audio_mode"));
+    assert_eq!(ac2_after_reset.get("hd_textures").map(String::as_str), Some("off"));
+    assert_eq!(ac2_after_reset.get("controller_layout").map(String::as_str), Some("classic_analog"));
+    assert_eq!(ac2_after_reset.get("bind.keyboard.play.up").map(String::as_str), Some("I"));
+
+    // Resetting a per-game controls tab leaves unified mode intact
+    let after_ctrl_reset = launcher
+        .reset_game_tab(&json!({ "game": "ac2", "tab": "controls" }))
+        .unwrap();
+    assert_eq!(after_ctrl_reset["settings"]["use_unified"], true);
+    assert!(!ini::read_settings(&launcher.game_settings_path("ac2")).contains_key("controller_layout"));
+
     assert!(!launcher.start_fullscreen());
 
     let phobos_mc = launcher.game_data_dir("ac2").join("memcard");
@@ -914,16 +1002,27 @@ fn test_layered_shared_install_settings_and_launch() {
     let tmp = TempDir::new("layered");
     let launcher = NestLauncher::new(Some(tmp.path().to_path_buf())).unwrap();
 
-    // Audio mode & controller layout adaptation + per-game purge keys
+    // Audio mode adaptation + per-game controller layout validation + per-game purge keys
     launcher
         .set_unified_setting(&json!({ "key": "audio_mode", "value": "surround_51" }))
         .unwrap();
-    launcher
-        .set_unified_setting(&json!({ "key": "controller_layout", "value": "modern" }))
-        .unwrap();
+    assert_eq!(
+        launcher
+            .set_unified_setting(&json!({ "key": "controller_layout", "value": "modern" }))
+            .unwrap_err()
+            .status,
+        400
+    );
+    assert_eq!(
+        launcher
+            .set_game_setting(&json!({ "game": "ac3", "key": "controller_layout", "value": "modern" }))
+            .unwrap_err()
+            .status,
+        400
+    );
     let vals = ini::read_settings(&launcher.game_settings_path("ac3"));
     assert_eq!(vals.get("audio_mode").map(String::as_str), Some("stereo"));
-    assert_eq!(vals.get("controller_layout").map(String::as_str), Some("classic"));
+    assert!(!vals.contains_key("controller_layout"));
     assert_eq!(
         ini::read_settings(&launcher.game_settings_path("ac2"))
             .get("audio_mode")

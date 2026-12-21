@@ -301,13 +301,6 @@ pub fn set_setting_value(app: &mut NestApp, key: &str, value: Option<&str>) {
     let v = value.map(Value::from).unwrap_or(Value::Null);
     if app.set_scope == "unified" {
         let Some(r) = app.api("settings/unified", json!({ "key": key, "value": v })) else { return };
-        if key == "fullscreen" {
-            let eff = value
-                .map(String::from)
-                .unwrap_or_else(|| find_setting_row(app, "fullscreen").and_then(|r| r["default"].as_str().map(String::from)).unwrap_or("off".into()));
-            app.set_fullscreen(eff == "on");
-            return;
-        }
         let n = r["sync"]["synced"].as_array().map_or(0, Vec::len);
         if n > 0 {
             app.toast_for(&format!("Synced setting to {n} game(s)."), false, 2000);
@@ -689,6 +682,9 @@ pub fn scope_bar(app: &mut NestApp, ui: &mut Ui, stage: &crate::gui::Stage, acc:
     }
 
     if let Some(id) = picked {
+        if id == "unified" || app.set_scope == "unified" {
+            app.set_tab = 0;
+        }
         app.set_scope = id;
         app.set_row = 0;
         app.binding_key = None;

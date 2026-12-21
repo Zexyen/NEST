@@ -44,7 +44,7 @@ Project logomarks (patch, wordmark, horizontal & stacked lockups, and launcher i
 - **Per-Game Preview Music**: Smooth crossfading across 30-second faded preview tracks for all 15 titles on hover/selection, synced with Master Volume and mutable from the topbar (`scripts/prepare_music.py` trims and encodes custom tracks).
 - **Individual Port Downloads & Updates**: Checks GitHub Releases for individual recomp projects (**Phobos**, **Deimos**, **Layered**, **Lynx**, **VENIDE**, extensible via `assets/catalog.json`) over pure-Rust TLS (`rustls` + embedded Mozilla root CAs), verifies SHA-256 checksums, unpacks safely, and updates in place without touching your saves or settings.
 - **Direct Game Launch**: Launches downloaded ports directly via `--no-launcher --game <disc> --data <game_data>` (with `PS2HOST_NO_LAUNCHER=1`), skipping individual launcher windows while tracking play time, and closes the launcher automatically.
-- **Unified Settings Platform**: Configure Display, Graphics, Audio, Controls, Keyboard bindings, and Mods once in **ALL GAMES (UNIFIED)** mode and sync them automatically into every installed game's `pc_settings.ini`, or switch any title to custom per-game overrides.
+- **Unified Settings Platform**: Configure shared Display (resolution and aspect ratio), Audio (volume and output mode), and Mods once in **ALL GAMES** mode and sync them automatically into every installed game's `pc_settings.ini`, while configuring Controls, Keyboard bindings, Graphics, and other project-specific options per game.
 - **Initial Setup & Disc Verification**: Native file/folder pickers, pure-Rust ISO9660 / BIN+CUE / CHD v3–v5 (`zlib`, `lzma`, `zstd`, `huff`, `flac`, `cdzl`, `cdlz`, `cdzs`, `cdfl`) verification (`SYSTEM.CNF` + SHA-256 for PS2, `SYSTEM.CNF` for PS1, `PARAM.SFO` for PSP), and a shared **Disc Folder** auto-scanner.
 - **Custom Cover Art & Overrides**: Supports bundled covers and user-supplied `.png`/`.jpg`/`.webp` overrides from `<data-dir>/covers/<id>.*`, sidecar files next to disc images, or the Mission Briefing cover picker.
 
@@ -58,7 +58,7 @@ Releases ship as a single self-contained native binary — no Python or external
 
 ### Updates
 
-NEST checks `Zexyen/NEST` releases on startup (unless `--no-update-check` is passed or update checks are turned off in Settings). When a newer version is out, an **UPDATE** button shows in the top bar: it downloads the package for how you run NEST (AppImage, tarball or Windows zip), verifies its SHA-256, swaps it in place and offers **RESTART TO UPDATE**. While the repository is private, set `NEST_GITHUB_TOKEN` to a token with read access.
+NEST checks `Zexyen/NEST` releases on startup (unless `--no-update-check` is passed). When a newer version is out, an **UPDATE** button shows in the top bar: it downloads the package for how you run NEST (AppImage, tarball or Windows zip), verifies its SHA-256, swaps it in place and offers **RESTART TO UPDATE**. While the repository is private, set `NEST_GITHUB_TOKEN` to a token with read access.
 
 ### Releasing
 

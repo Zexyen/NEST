@@ -754,23 +754,13 @@ impl NestLauncher {
     fn adapt_setting_for_game(&self, title: &Value, key: &str, value: &str) -> Option<String> {
         let rows = ini::catalog_rows(&self.settings_catalog, platform::PLATFORM);
         let row = rows.get(key)?;
-        if row.get("per_game_only").and_then(Value::as_bool).unwrap_or(false) {
+        if !ini::is_unified_row(row) {
             return None;
         }
         if let Some(games) = row.get("games").and_then(Value::as_array) {
             let tid = title.get("id").and_then(Value::as_str).unwrap_or("");
             if !games.iter().any(|g| g.as_str() == Some(tid)) {
                 return None;
-            }
-        }
-        if key == "update_check" {
-            return Some("off".into());
-        }
-        if key == "controller_layout" {
-            if let Some(sup) = title.get("supported_controller_layouts").and_then(Value::as_array) {
-                if !sup.iter().any(|v| v.as_str() == Some(value)) {
-                    return Some("classic".into());
-                }
             }
         }
         if key == "audio_mode" {
@@ -805,14 +795,14 @@ impl NestLauncher {
             .unwrap_or_default();
         let rows = ini::catalog_rows(&self.settings_catalog, platform::PLATFORM);
         for (key, row) in rows {
-            if row.get("per_game_only").and_then(Value::as_bool).unwrap_or(false) {
+            if !ini::is_unified_row(row) {
                 continue;
             }
             if let Some(val_str) = unified.get(&key).and_then(Value::as_str) {
                 if let Some(adapted) = self.adapt_setting_for_game(&title, &key, val_str) {
                     values.insert(key, adapted);
                 }
-            } else if key != "update_check" {
+            } else {
                 values.remove(&key);
             }
         }
@@ -878,7 +868,7 @@ impl NestLauncher {
         let key = key.unwrap();
         let rows = ini::catalog_rows(&self.settings_catalog, platform::PLATFORM);
         let row = rows[key];
-        if row.get("per_game_only").and_then(Value::as_bool).unwrap_or(false) {
+        if !ini::is_unified_row(row) {
             let label = row.get("label").and_then(Value::as_str).unwrap_or(key);
             return Err(ApiError::new(
                 400,
@@ -917,12 +907,22 @@ impl NestLauncher {
 
     pub fn reset_unified_tab(&self, body: &Value) -> Result<Value, ApiError> {
         let tab_id = body.get("tab").and_then(Value::as_str).unwrap_or("");
-        let tab = self
-            .settings_catalog
-            .get("tabs")
-            .and_then(Value::as_array)
-            .and_then(|tabs| tabs.iter().find(|t| t.get("id").and_then(Value::as_str) == Some(tab_id)))
-            .ok_or_else(|| ApiError::new(400, format!("There's no settings tab called '{tab_id}'.")))?;
+        let reset_all = tab_id.is_empty() || tab_id == "unified" || tab_id == "all";
+        let target_tabs: Vec<&Value> = if reset_all {
+            self.settings_catalog
+                .get("tabs")
+                .and_then(Value::as_array)
+                .map(|tabs| tabs.iter().collect())
+                .unwrap_or_default()
+        } else {
+            let tab = self
+                .settings_catalog
+                .get("tabs")
+                .and_then(Value::as_array)
+                .and_then(|tabs| tabs.iter().find(|t| t.get("id").and_then(Value::as_str) == Some(tab_id)))
+                .ok_or_else(|| ApiError::new(400, format!("There's no settings tab called '{tab_id}'.")))?;
+            vec![tab]
+        };
 
         let mut inner = self.inner.lock().unwrap();
         {
@@ -934,13 +934,13 @@ impl NestLauncher {
                 .or_insert_with(|| json!({}))
                 .as_object_mut()
                 .unwrap();
-            if let Some(rows) = tab.get("rows").and_then(Value::as_array) {
-                for row in rows {
-                    if row.get("screen").is_none()
-                        && !row.get("per_game_only").and_then(Value::as_bool).unwrap_or(false)
-                    {
-                        if let Some(k) = row.get("key").and_then(Value::as_str) {
-                            map.remove(k);
+            for tab in target_tabs {
+                if let Some(rows) = tab.get("rows").and_then(Value::as_array) {
+                    for row in rows {
+                        if row.get("screen").is_none() && ini::is_unified_row(row) {
+                            if let Some(k) = row.get("key").and_then(Value::as_str) {
+                                map.remove(k);
+                            }
                         }
                     }
                 }
@@ -1013,7 +1013,7 @@ impl NestLauncher {
                 format!("{rname} is running. Close it before changing settings."),
             ));
         }
-        if !row.get("per_game_only").and_then(Value::as_bool).unwrap_or(false) {
+        if ini::is_unified_row(row) {
             for sid in self.shared_install_ids(game_id) {
                 Self::ensure_game_cfg(&mut inner.config, &sid)
                     .insert("use_unified_settings".into(), json!(false));
@@ -1058,14 +1058,32 @@ impl NestLauncher {
         }
         let ini_path = self.game_settings_path(game_id);
         let mut values = ini::read_settings(&ini_path);
+        let mut touched_unified = false;
         if let Some(rows) = tab.get("rows").and_then(Value::as_array) {
             for row in rows {
                 if row.get("screen").is_none() {
                     if let Some(k) = row.get("key").and_then(Value::as_str) {
-                        values.remove(k);
+                        let existed = values.remove(k).is_some();
+                        if ini::is_unified_row(row)
+                            && (existed
+                                || inner
+                                    .config
+                                    .get("unified_settings")
+                                    .and_then(|u| u.get(k))
+                                    .is_some())
+                        {
+                            touched_unified = true;
+                        }
                     }
                 }
             }
+        }
+        if touched_unified && self.shared_use_unified_locked(&inner.config, game_id) {
+            for sid in self.shared_install_ids(game_id) {
+                Self::ensure_game_cfg(&mut inner.config, &sid)
+                    .insert("use_unified_settings".into(), json!(false));
+            }
+            self.save_config(&inner.config)?;
         }
         ini::write_settings(&ini_path, &values)
             .map_err(|e| ApiError::new(500, format!("Could not write settings: {e}")))?;
