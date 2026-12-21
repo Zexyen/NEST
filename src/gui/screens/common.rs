@@ -331,6 +331,11 @@ pub fn step_setting(app: &mut NestApp, key: &str, dir: i32) {
                     options.retain(|o| sup.iter().any(|v| v == o.as_str()));
                 }
             }
+            if key == "audio_mode" && app.set_scope != "unified" {
+                if let Some(sup) = app.title_by_id(&app.set_scope).and_then(|g| g["supported_audio_modes"].as_array()) {
+                    options.retain(|o| sup.iter().any(|v| v == o.as_str()));
+                }
+            }
             if options.is_empty() {
                 return;
             }

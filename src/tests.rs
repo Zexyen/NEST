@@ -662,6 +662,24 @@ fn test_unified_settings_sync_compatibility_and_overrides() {
     );
     assert_eq!(launcher.titles_by_id["ac3"]["launch_title"].as_str(), Some("ac3"));
     assert_eq!(launcher.titles_by_id["sl"]["launch_title"].as_str(), Some("ac3sl"));
+    assert_eq!(launcher.titles_by_id["ac3"]["status"].as_str(), Some("playable"));
+    assert_eq!(launcher.titles_by_id["sl"]["status"].as_str(), Some("playable"));
+    assert_eq!(
+        launcher.titles_by_id["ac3"]["supported_controller_layouts"],
+        json!(["classic"])
+    );
+    assert_eq!(
+        launcher.titles_by_id["sl"]["supported_controller_layouts"],
+        json!(["classic"])
+    );
+    assert_eq!(
+        launcher.titles_by_id["ac3"]["supported_audio_modes"],
+        json!(["stereo", "hrtf"])
+    );
+    assert_eq!(
+        launcher.titles_by_id["sl"]["supported_audio_modes"],
+        json!(["stereo", "hrtf"])
+    );
 
     // AC4/FA (LYNX) and AC5/VD (VENIDE) launch separately with distinct install & data dirs
     assert_ne!(launcher.game_root("ac4"), launcher.game_root("fa"));
@@ -711,6 +729,60 @@ fn test_release_selection_and_safe_archive_checks() {
     assert!(releases::is_safe_archive_member("AC2-PC-0.1.8/ac2"));
     assert!(!releases::is_safe_archive_member("../evil"));
     assert!(!releases::is_safe_archive_member("/etc/passwd"));
+
+    // Layered v0.1 release selection on Linux and Windows
+    let layered_releases = vec![json!({
+        "tag_name": "v0.1",
+        "name": "Layered v0.1",
+        "draft": false,
+        "prerelease": false,
+        "html_url": "https://github.com/Zexyen/Layered/releases/tag/v0.1",
+        "body": "First release of Layered.",
+        "assets": [
+            {
+                "name": "Layered-PC-0.1-linux-x64.AppImage",
+                "browser_download_url": "https://github.com/Zexyen/Layered/releases/download/v0.1/Layered-PC-0.1-linux-x64.AppImage",
+                "url": "https://api.github.com/repos/Zexyen/Layered/releases/assets/913773087",
+                "size": 74258936,
+                "digest": "sha256:c7813a5873ccd281ee43df0ba9a9ac7fb2fe707976bb7c9156d80769ccd285dd",
+            },
+            {
+                "name": "Layered-PC-0.1-linux-x64.tar.gz",
+                "browser_download_url": "https://github.com/Zexyen/Layered/releases/download/v0.1/Layered-PC-0.1-linux-x64.tar.gz",
+                "url": "https://api.github.com/repos/Zexyen/Layered/releases/assets/913773077",
+                "size": 84734741,
+                "digest": "sha256:a72198550030612b2c2ad15d6d275900a1e90863db86f6d4d216be8b646ca121",
+            },
+            {
+                "name": "Layered-PC-0.1-windows-x64.zip",
+                "browser_download_url": "https://github.com/Zexyen/Layered/releases/download/v0.1/Layered-PC-0.1-windows-x64.zip",
+                "url": "https://api.github.com/repos/Zexyen/Layered/releases/assets/913773092",
+                "size": 84982011,
+                "digest": "sha256:3ccd14fd9ba43f75983b0b227e9584fc3926736df89bc6baeba5112d1026729e",
+            },
+            {
+                "name": "SHA256SUMS.txt",
+                "browser_download_url": "https://github.com/Zexyen/Layered/releases/download/v0.1/SHA256SUMS.txt",
+                "url": "https://api.github.com/repos/Zexyen/Layered/releases/assets/913773088",
+                "size": 295,
+            }
+        ]
+    })];
+    let linux_new = releases::select_release(&layered_releases, "", "Layered-PC", "linux");
+    assert!(linux_new.update_available);
+    let linux_rel = linux_new.release.expect("layered linux release");
+    assert_eq!(linux_rel.asset_name.as_deref(), Some("Layered-PC-0.1-linux-x64.tar.gz"));
+    assert_eq!(linux_rel.version, "0.1");
+    let linux_cur = releases::select_release(&layered_releases, "0.1", "Layered-PC", "linux");
+    assert!(!linux_cur.update_available);
+
+    let win_new = releases::select_release(&layered_releases, "", "Layered-PC", "windows");
+    assert!(win_new.update_available);
+    let win_rel = win_new.release.expect("layered windows release");
+    assert_eq!(win_rel.asset_name.as_deref(), Some("Layered-PC-0.1-windows-x64.zip"));
+    assert_eq!(win_rel.version, "0.1");
+    let win_cur = releases::select_release(&layered_releases, "0.1", "Layered-PC", "windows");
+    assert!(!win_cur.update_available);
 }
 
 #[test]
@@ -723,6 +795,7 @@ fn test_api_state_covers_and_music() {
     let titles = state["titles"].as_array().unwrap();
     assert_eq!(titles.len(), 15);
     assert_eq!(state["eras"].as_array().unwrap().len(), 6);
+    assert_eq!(state["summary"]["playable"], 4);
     assert_eq!(titles.iter().find(|t| t["id"] == "ac2").unwrap()["has_custom_cover"], false);
     assert_eq!(api::dispatch(&launcher, "nope", &json!({})).unwrap_err().status, 404);
 
@@ -834,6 +907,264 @@ fn test_play_game_api_launches_detached() {
     assert!(contents.contains("--game"), "{contents}");
     assert!(contents.contains("--data"), "{contents}");
     assert!(contents.contains("NO_L=1 RECOMP=1 APPDIR="), "{contents}");
+}
+
+#[test]
+fn test_layered_shared_install_settings_and_launch() {
+    let tmp = TempDir::new("layered");
+    let launcher = NestLauncher::new(Some(tmp.path().to_path_buf())).unwrap();
+
+    // Audio mode & controller layout adaptation + per-game purge keys
+    launcher
+        .set_unified_setting(&json!({ "key": "audio_mode", "value": "surround_51" }))
+        .unwrap();
+    launcher
+        .set_unified_setting(&json!({ "key": "controller_layout", "value": "modern" }))
+        .unwrap();
+    let vals = ini::read_settings(&launcher.game_settings_path("ac3"));
+    assert_eq!(vals.get("audio_mode").map(String::as_str), Some("stereo"));
+    assert_eq!(vals.get("controller_layout").map(String::as_str), Some("classic"));
+    assert_eq!(
+        ini::read_settings(&launcher.game_settings_path("ac2"))
+            .get("audio_mode")
+            .map(String::as_str),
+        Some("surround_51")
+    );
+    launcher
+        .set_unified_setting(&json!({ "key": "audio_mode", "value": "hrtf" }))
+        .unwrap();
+    assert_eq!(
+        ini::read_settings(&launcher.game_settings_path("sl"))
+            .get("audio_mode")
+            .map(String::as_str),
+        Some("hrtf")
+    );
+    assert_eq!(
+        launcher
+            .set_game_setting(&json!({ "game": "ac3", "key": "audio_mode", "value": "surround_51" }))
+            .unwrap_err()
+            .status,
+        400
+    );
+
+    // Per-game purge key does not break unified mode and survives unified sync
+    let after_purge = launcher
+        .set_game_setting(&json!({
+            "game": "ac3",
+            "key": "bind.keyboard.game.purge_weapon",
+            "value": "P"
+        }))
+        .unwrap();
+    assert_eq!(after_purge["settings"]["use_unified"], true);
+    launcher
+        .set_unified_setting(&json!({ "key": "resolution", "value": "3x" }))
+        .unwrap();
+    let synced_vals = ini::read_settings(&launcher.game_settings_path("sl"));
+    assert_eq!(synced_vals.get("resolution").map(String::as_str), Some("3x"));
+    assert_eq!(
+        synced_vals.get("bind.keyboard.game.purge_weapon").map(String::as_str),
+        Some("P")
+    );
+
+    // Shared use_unified_settings across ac3 and sl
+    launcher
+        .set_game_setting(&json!({ "game": "ac3", "key": "resolution", "value": "2x" }))
+        .unwrap();
+    launcher
+        .set_unified_setting(&json!({ "key": "resolution", "value": "5x" }))
+        .unwrap();
+    assert_eq!(
+        ini::read_settings(&launcher.game_settings_path("sl"))
+            .get("resolution")
+            .map(String::as_str),
+        Some("2x")
+    );
+
+    // Seed verified discs for both AC3 and Silent Line, ensure disc_ac3/disc_ac3sl stay distinct
+    let ac3_disc = tmp.path().join("ac3.iso");
+    let sl_disc = tmp.path().join("sl.iso");
+    fs::write(&ac3_disc, b"ac3").unwrap();
+    fs::write(&sl_disc, b"sl").unwrap();
+    launcher.seed_verified_disc_for_test(
+        "ac3",
+        &ac3_disc,
+        DiscCheck {
+            path: Some(ac3_disc.to_string_lossy().into_owned()),
+            status: "verified".into(),
+            size: Some(3),
+            boot: Some("SLUS_204.35".into()),
+            region: Some("NTSC-U".into()),
+            sha256: None,
+            message: "ok".into(),
+        },
+    );
+    launcher.seed_verified_disc_for_test(
+        "sl",
+        &sl_disc,
+        DiscCheck {
+            path: Some(sl_disc.to_string_lossy().into_owned()),
+            status: "verified".into(),
+            size: Some(2),
+            boot: Some("SLUS_206.44".into()),
+            region: Some("NTSC-U".into()),
+            sha256: None,
+            message: "ok".into(),
+        },
+    );
+
+    // Re-syncing sl back to unified restores resolution and keeps disc_ac3, disc_ac3sl, purge key
+    launcher
+        .set_game_settings_mode(&json!({ "game": "sl", "mode": "unified" }))
+        .unwrap();
+    let resynced = ini::read_settings(&launcher.game_settings_path("ac3"));
+    assert_eq!(resynced.get("resolution").map(String::as_str), Some("5x"));
+    assert_eq!(
+        resynced.get("disc_ac3").map(String::as_str),
+        Some(ac3_disc.to_string_lossy().as_ref())
+    );
+    assert_eq!(
+        resynced.get("disc_ac3sl").map(String::as_str),
+        Some(sl_disc.to_string_lossy().as_ref())
+    );
+    assert_eq!(
+        resynced.get("bind.keyboard.game.purge_weapon").map(String::as_str),
+        Some("P")
+    );
+    assert!(!resynced.contains_key("disc"));
+
+    // Shared exe_override
+    let custom_exe = tmp.path().join("custom-layered");
+    fs::write(&custom_exe, "#!/bin/sh\nexit 0\n").unwrap();
+    platform::set_executable(&custom_exe);
+    api::dispatch(
+        &launcher,
+        "game/exe",
+        &json!({ "game": "ac3", "path": custom_exe.to_string_lossy() }),
+    )
+    .unwrap();
+    assert_eq!(launcher.find_game_exe("sl").as_deref(), Some(custom_exe.as_path()));
+    api::dispatch(&launcher, "game/exe", &json!({ "game": "sl", "path": "" })).unwrap();
+    assert!(launcher.find_game_exe("ac3").is_none());
+
+    // Direct launch for both ac3 and sl (only --no-launcher, --title, --disc, --data)
+    let bin_dir = launcher.game_bin_dir("ac3");
+    fs::create_dir_all(&bin_dir).unwrap();
+    let exe_path = bin_dir.join("layered");
+    let marker = tmp.path().join("layered_args.txt");
+    let hold = tmp.path().join("layered_hold");
+    let script = format!(
+        "#!/bin/sh\necho \"$@\" > \"{}\"\nif [ -f \"{}\" ]; then\n  while [ -f \"{}\" ]; do sleep 0.05; done\nfi\n",
+        marker.display(),
+        hold.display(),
+        hold.display()
+    );
+    fs::write(&exe_path, script).unwrap();
+    platform::set_executable(&exe_path);
+    assert_eq!(launcher.find_game_exe("sl").as_deref(), Some(exe_path.as_path()));
+
+    let wait_for_marker = |expected_title: &str| {
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while !marker.exists() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let args = fs::read_to_string(&marker).expect("layered_args.txt created");
+        assert!(args.contains("--no-launcher"), "{args}");
+        assert!(args.contains(&format!("--title {expected_title}")), "{args}");
+        assert!(args.contains("--disc "), "{args}");
+        assert!(args.contains("--data "), "{args}");
+        assert!(!args.contains("--memcard"), "{args}");
+        assert!(!args.contains("--window"), "{args}");
+        assert!(!args.contains("--gpu"), "{args}");
+        assert!(!args.contains("--audio"), "{args}");
+    };
+
+    api::dispatch(&launcher, "game/play", &json!({ "game": "ac3" })).unwrap();
+    wait_for_marker("ac3");
+    // Wait briefly for the short-lived ac3 script to exit before launching sl
+    let exit_deadline = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < exit_deadline {
+        let sl_state = api::dispatch(&launcher, "state", &json!({})).unwrap();
+        let sl = sl_state["titles"].as_array().unwrap().iter().find(|t| t["id"] == "sl").unwrap();
+        if sl["ready"] == true {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let _ = fs::remove_file(&marker);
+
+    api::dispatch(&launcher, "game/play", &json!({ "game": "sl" })).unwrap();
+    wait_for_marker("ac3sl");
+    let post_launch_ini = ini::read_settings(&launcher.game_settings_path("ac3"));
+    assert_eq!(
+        post_launch_ini.get("disc_ac3").map(String::as_str),
+        Some(ac3_disc.to_string_lossy().as_ref())
+    );
+    assert_eq!(
+        post_launch_ini.get("disc_ac3sl").map(String::as_str),
+        Some(sl_disc.to_string_lossy().as_ref())
+    );
+    assert!(!post_launch_ini.contains_key("disc"));
+    let exit_deadline = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < exit_deadline {
+        let st = api::dispatch(&launcher, "state", &json!({})).unwrap();
+        let ac3 = st["titles"].as_array().unwrap().iter().find(|t| t["id"] == "ac3").unwrap();
+        if ac3["ready"] == true {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+
+    // Running-sibling lock: while ac3 runs, sl is locked across play, settings, install, clear-cache
+    fs::write(&hold, b"1").unwrap();
+    let _ = fs::remove_file(&marker);
+    api::dispatch(&launcher, "game/play", &json!({ "game": "ac3" })).unwrap();
+    wait_for_marker("ac3");
+
+    let st = api::dispatch(&launcher, "state", &json!({})).unwrap();
+    let sl = st["titles"].as_array().unwrap().iter().find(|t| t["id"] == "sl").unwrap();
+    assert_eq!(sl["settings"]["locked"], true);
+    assert_eq!(sl["ready"], false);
+    assert_eq!(sl["running"], false);
+
+    assert_eq!(
+        api::dispatch(&launcher, "game/play", &json!({ "game": "sl" }))
+            .unwrap_err()
+            .status,
+        409
+    );
+    assert_eq!(
+        api::dispatch(
+            &launcher,
+            "game/settings",
+            &json!({ "game": "sl", "key": "resolution", "value": "2x" })
+        )
+        .unwrap_err()
+        .status,
+        409
+    );
+    assert_eq!(
+        api::dispatch(&launcher, "game/install", &json!({ "game": "sl" }))
+            .unwrap_err()
+            .status,
+        409
+    );
+    assert_eq!(
+        api::dispatch(&launcher, "game/clear-cache", &json!({ "game": "sl" }))
+            .unwrap_err()
+            .status,
+        409
+    );
+
+    let _ = fs::remove_file(&hold);
+    let stop_deadline = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < stop_deadline {
+        let st = api::dispatch(&launcher, "state", &json!({})).unwrap();
+        let ac3 = st["titles"].as_array().unwrap().iter().find(|t| t["id"] == "ac3").unwrap();
+        if ac3["running"] == false {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
 }
 
 #[test]

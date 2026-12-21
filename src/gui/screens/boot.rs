@@ -43,7 +43,7 @@ const LOG_R: [&str; 16] = [
     "AC1_RECOMP ... [SLOT  ]  PS1",
     "AC2_PHOBOS ... [NATIVE]  PS2",
     "AA_DEIMOS .... [NATIVE]  PS2",
-    "AC3_LAYER .... [DEV   ]  PS2",
+    "AC3_LAYER .... [NATIVE]  PS2",
     "NX_OPENSKY ... [SLOT  ]  PS2",
     "AC4_LYNX ..... [DEV   ]  PS3",
     "AC5_VENIDE ... [DEV   ]  PS3",

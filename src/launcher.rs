@@ -116,12 +116,21 @@ impl NestLauncher {
         let mut titles_by_id = HashMap::new();
         let mut downloads = HashMap::new();
         let mut download_cancels = HashMap::new();
+        let mut shared_cancels: HashMap<String, Arc<AtomicBool>> = HashMap::new();
 
         for t in &titles {
             let tid = t.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+            let cancel_key = t
+                .get("install_dir")
+                .and_then(Value::as_str)
+                .unwrap_or(&tid)
+                .to_string();
             let has_rel = t.get("release").is_some_and(|v| !v.is_null());
             titles_by_id.insert(tid.clone(), t.clone());
-            download_cancels.insert(tid.clone(), Arc::new(AtomicBool::new(false)));
+            let cancel = shared_cancels
+                .entry(cancel_key)
+                .or_insert_with(|| Arc::new(AtomicBool::new(false)));
+            download_cancels.insert(tid.clone(), Arc::clone(cancel));
             downloads.insert(
                 tid,
                 DownloadState {
@@ -289,6 +298,108 @@ impl NestLauncher {
         self.work_dir.join(format!("{game_id}.pid"))
     }
 
+    fn disc_setting_key(title: &Value) -> String {
+        if let Some(key) = title
+            .get("disc_setting")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+        {
+            return key.to_string();
+        }
+        if let Some(lt) = title
+            .get("launch_title")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+        {
+            return format!("disc_{lt}");
+        }
+        "disc".to_string()
+    }
+
+    fn title_name<'a>(&'a self, game_id: &'a str) -> &'a str {
+        self.titles_by_id
+            .get(game_id)
+            .and_then(|t| t.get("name"))
+            .and_then(Value::as_str)
+            .unwrap_or(game_id)
+    }
+
+    fn shared_install_ids(&self, game_id: &str) -> Vec<String> {
+        let root = self.game_root(game_id);
+        let mut ids: Vec<String> = self
+            .titles
+            .iter()
+            .filter_map(|t| t.get("id").and_then(Value::as_str))
+            .filter(|id| self.game_root(id) == root)
+            .map(String::from)
+            .collect();
+        if !ids.iter().any(|id| id == game_id) {
+            ids.push(game_id.to_string());
+        }
+        ids
+    }
+
+    fn shared_release_ids(&self, game_id: &str) -> Vec<String> {
+        fn release_identity(t: &Value) -> Option<(&str, &str)> {
+            let r = t.get("release")?.as_object()?;
+            Some((
+                r.get("github").and_then(Value::as_str).unwrap_or(""),
+                r.get("name").and_then(Value::as_str).unwrap_or(""),
+            ))
+        }
+        let Some(target) = self.titles_by_id.get(game_id).and_then(release_identity) else {
+            return vec![game_id.to_string()];
+        };
+        let mut ids: Vec<String> = self
+            .shared_install_ids(game_id)
+            .into_iter()
+            .filter(|id| self.titles_by_id.get(id).and_then(release_identity) == Some(target))
+            .collect();
+        if !ids.iter().any(|id| id == game_id) {
+            ids.push(game_id.to_string());
+        }
+        ids
+    }
+
+    fn shared_use_unified_locked(&self, cfg: &Value, game_id: &str) -> bool {
+        self.shared_install_ids(game_id).into_iter().all(|sid| {
+            Self::get_game_cfg(cfg, &sid)
+                .and_then(|g| g.get("use_unified_settings"))
+                .and_then(Value::as_bool)
+                .unwrap_or(true)
+        })
+    }
+
+    fn shared_installed_version(&self, cfg: &Value, game_id: &str) -> String {
+        let get = |id: &str| {
+            Self::get_game_cfg(cfg, id)
+                .and_then(|g| g.get("installed_version"))
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .map(String::from)
+        };
+        if let Some(v) = get(game_id) {
+            return v;
+        }
+        for sid in self.shared_install_ids(game_id) {
+            if sid != game_id {
+                if let Some(v) = get(&sid) {
+                    return v;
+                }
+            }
+        }
+        String::new()
+    }
+
+    fn running_install_sibling_locked(&self, inner: &mut Inner, game_id: &str) -> Option<String> {
+        if self.is_game_running_locked(inner, game_id) {
+            return Some(game_id.to_string());
+        }
+        self.shared_install_ids(game_id)
+            .into_iter()
+            .find(|sid| sid != game_id && self.is_game_running_locked(inner, sid))
+    }
+
     pub fn find_game_exe_with_cfg(&self, cfg: &Value, game_id: &str) -> Option<PathBuf> {
         let title = self.titles_by_id.get(game_id)?;
         if let Some(ov) = Self::get_game_cfg(cfg, game_id)
@@ -298,6 +409,20 @@ impl NestLauncher {
             let p = PathBuf::from(ov);
             if p.is_file() {
                 return Some(p);
+            }
+        }
+        for sid in self.shared_install_ids(game_id) {
+            if sid == game_id {
+                continue;
+            }
+            if let Some(ov) = Self::get_game_cfg(cfg, &sid)
+                .and_then(|g| g.get("exe_override"))
+                .and_then(Value::as_str)
+            {
+                let p = PathBuf::from(ov);
+                if p.is_file() {
+                    return Some(p);
+                }
             }
         }
         let bin_dir = self.game_bin_dir(game_id);
@@ -494,12 +619,13 @@ impl NestLauncher {
                 .and_then(Value::as_str)
                 .filter(|s| !s.is_empty())
                 .map(PathBuf::from);
-            if p.is_none()
-                && title.get("release").is_some_and(|v| !v.is_null())
-                && title.get("launch_title").is_none()
-            {
+            if p.is_none() && title.get("release").is_some_and(|v| !v.is_null()) {
                 let vals = ini::read_settings(&self.game_settings_path(game_id));
-                p = vals.get("disc").filter(|s| !s.is_empty()).map(PathBuf::from);
+                let disc_key = Self::disc_setting_key(&title);
+                p = vals
+                    .get(&disc_key)
+                    .filter(|s| !s.is_empty())
+                    .map(PathBuf::from);
             }
             let p = p.map(|pb| {
                 if pb.is_absolute() {
@@ -647,6 +773,13 @@ impl NestLauncher {
                 }
             }
         }
+        if key == "audio_mode" {
+            if let Some(sup) = title.get("supported_audio_modes").and_then(Value::as_array) {
+                if !sup.iter().any(|v| v.as_str() == Some(value)) {
+                    return Some("stereo".into());
+                }
+            }
+        }
         Some(value.to_string())
     }
 
@@ -655,14 +788,10 @@ impl NestLauncher {
         if !title.get("release").is_some_and(|v| !v.is_null()) {
             return Ok(false);
         }
-        if self.is_game_running_locked(inner, game_id) {
+        if self.running_install_sibling_locked(inner, game_id).is_some() {
             return Ok(false);
         }
-        let use_uni = Self::ensure_game_cfg(&mut inner.config, game_id)
-            .get("use_unified_settings")
-            .and_then(Value::as_bool)
-            .unwrap_or(true);
-        if !use_uni {
+        if !self.shared_use_unified_locked(&inner.config, game_id) {
             return Ok(false);
         }
 
@@ -688,12 +817,16 @@ impl NestLauncher {
             }
         }
         values.insert("update_check".into(), "off".into());
-        if let Some(dp) = Self::get_game_cfg(&inner.config, game_id)
-            .and_then(|g| g.get("disc_path"))
-            .and_then(Value::as_str)
-            .filter(|s| !s.is_empty())
-        {
-            values.insert("disc".into(), dp.to_string());
+        for sid in self.shared_install_ids(game_id) {
+            if let Some(sib_title) = self.titles_by_id.get(&sid) {
+                if let Some(dp) = Self::get_game_cfg(&inner.config, &sid)
+                    .and_then(|g| g.get("disc_path"))
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.is_empty())
+                {
+                    values.insert(Self::disc_setting_key(sib_title), dp.to_string());
+                }
+            }
         }
         if game_id == "aa" && values.get("ac2_save_dir").map_or(true, String::is_empty) {
             let phobos_mc = self.game_data_dir("ac2").join("memcard");
@@ -709,12 +842,22 @@ impl NestLauncher {
     fn sync_all_games_locked(&self, inner: &mut Inner) -> Result<Value, ApiError> {
         let mut synced = Vec::new();
         let mut skipped = Vec::new();
+        let mut synced_roots: HashMap<PathBuf, bool> = HashMap::new();
         for t in &self.titles {
             if !t.get("release").is_some_and(|v| !v.is_null()) {
                 continue;
             }
             let tid = t.get("id").and_then(Value::as_str).unwrap_or("");
-            if self.sync_game_ini_locked(inner, tid)? {
+            let root = self.game_root(tid);
+            let ok = match synced_roots.get(&root) {
+                Some(&prev) => prev,
+                None => {
+                    let res = self.sync_game_ini_locked(inner, tid)?;
+                    synced_roots.insert(root, res);
+                    res
+                }
+            };
+            if ok {
                 synced.push(tid.to_string());
             } else {
                 skipped.push(tid.to_string());
@@ -814,11 +957,8 @@ impl NestLauncher {
     fn game_settings_object_locked(&self, inner: &mut Inner, game_id: &str) -> Value {
         let ini_path = self.game_settings_path(game_id);
         let vals = ini::read_settings(&ini_path);
-        let use_uni = Self::get_game_cfg(&inner.config, game_id)
-            .and_then(|g| g.get("use_unified_settings"))
-            .and_then(Value::as_bool)
-            .unwrap_or(true);
-        let locked = self.is_game_running_locked(inner, game_id);
+        let use_uni = self.shared_use_unified_locked(&inner.config, game_id);
+        let locked = self.running_install_sibling_locked(inner, game_id).is_some();
         json!({
             "path": ini_path.to_string_lossy(),
             "values": vals,
@@ -853,16 +993,31 @@ impl NestLauncher {
                 }
             }
         }
+        if key == "audio_mode" {
+            if let Some(vs) = value.and_then(Value::as_str) {
+                if let Some(sup) = title.get("supported_audio_modes").and_then(Value::as_array) {
+                    if !sup.iter().any(|v| v.as_str() == Some(vs)) {
+                        return Err(ApiError::new(
+                            400,
+                            format!("{name} does not support audio output mode '{vs}'."),
+                        ));
+                    }
+                }
+            }
+        }
         let mut inner = self.inner.lock().unwrap();
-        if self.is_game_running_locked(&mut inner, game_id) {
+        if let Some(rid) = self.running_install_sibling_locked(&mut inner, game_id) {
+            let rname = self.title_name(&rid);
             return Err(ApiError::new(
                 409,
-                format!("{name} is running. Close it before changing settings."),
+                format!("{rname} is running. Close it before changing settings."),
             ));
         }
         if !row.get("per_game_only").and_then(Value::as_bool).unwrap_or(false) {
-            Self::ensure_game_cfg(&mut inner.config, game_id)
-                .insert("use_unified_settings".into(), json!(false));
+            for sid in self.shared_install_ids(game_id) {
+                Self::ensure_game_cfg(&mut inner.config, &sid)
+                    .insert("use_unified_settings".into(), json!(false));
+            }
             self.save_config(&inner.config)?;
         }
         let ini_path = self.game_settings_path(game_id);
@@ -897,8 +1052,9 @@ impl NestLauncher {
             .and_then(|tabs| tabs.iter().find(|t| t.get("id").and_then(Value::as_str) == Some(tab_id)))
             .ok_or_else(|| ApiError::new(400, format!("There's no settings tab called '{tab_id}'.")))?;
         let mut inner = self.inner.lock().unwrap();
-        if self.is_game_running_locked(&mut inner, game_id) {
-            return Err(ApiError::new(409, format!("{name} is running. Close it first.")));
+        if let Some(rid) = self.running_install_sibling_locked(&mut inner, game_id) {
+            let rname = self.title_name(&rid);
+            return Err(ApiError::new(409, format!("{rname} is running. Close it first.")));
         }
         let ini_path = self.game_settings_path(game_id);
         let mut values = ini::read_settings(&ini_path);
@@ -920,18 +1076,20 @@ impl NestLauncher {
     pub fn set_game_settings_mode(&self, body: &Value) -> Result<Value, ApiError> {
         let game_id = body.get("game").and_then(Value::as_str);
         let mode = body.get("mode").and_then(Value::as_str).unwrap_or("");
-        let title = self.require_title(game_id)?;
+        self.require_title(game_id)?;
         let game_id = game_id.unwrap();
-        let name = title.get("name").and_then(Value::as_str).unwrap_or(game_id);
         if mode != "unified" && mode != "custom" {
             return Err(ApiError::new(400, "Mode must be 'unified' or 'custom'."));
         }
         let mut inner = self.inner.lock().unwrap();
-        if self.is_game_running_locked(&mut inner, game_id) {
-            return Err(ApiError::new(409, format!("{name} is running. Close it first.")));
+        if let Some(rid) = self.running_install_sibling_locked(&mut inner, game_id) {
+            let rname = self.title_name(&rid);
+            return Err(ApiError::new(409, format!("{rname} is running. Close it first.")));
         }
-        Self::ensure_game_cfg(&mut inner.config, game_id)
-            .insert("use_unified_settings".into(), json!(mode == "unified"));
+        for sid in self.shared_install_ids(game_id) {
+            Self::ensure_game_cfg(&mut inner.config, &sid)
+                .insert("use_unified_settings".into(), json!(mode == "unified"));
+        }
         self.save_config(&inner.config)?;
         if mode == "unified" {
             self.sync_game_ini_locked(&mut inner, game_id)?;
@@ -990,17 +1148,20 @@ impl NestLauncher {
             };
             let tid = title.get("id").and_then(Value::as_str).unwrap_or("").to_string();
             let repo = rel.get("github").and_then(Value::as_str).unwrap_or("").to_string();
+            let group = self.shared_release_ids(&tid);
             {
                 let mut inner = self.inner.lock().unwrap();
-                let dl = inner.downloads.get_mut(&tid).unwrap();
-                if dl.busy {
+                if group.iter().any(|sid| inner.downloads[sid].busy) {
                     continue;
                 }
-                dl.busy = true;
-                dl.status = "checking".into();
-                dl.error = None;
-                dl.message = format!("Checking GitHub ({repo})...");
-                started.push(tid.clone());
+                for sid in &group {
+                    let dl = inner.downloads.get_mut(sid).unwrap();
+                    dl.busy = true;
+                    dl.status = "checking".into();
+                    dl.error = None;
+                    dl.message = format!("Checking GitHub ({repo})...");
+                    started.push(sid.clone());
+                }
             }
             let me = Arc::clone(self);
             thread::spawn(move || me.run_release_check(&tid));
@@ -1028,11 +1189,7 @@ impl NestLauncher {
         let installed_ver = {
             let inner = self.inner.lock().unwrap();
             if self.find_game_exe_with_cfg(&inner.config, game_id).is_some() {
-                Self::get_game_cfg(&inner.config, game_id)
-                    .and_then(|g| g.get("installed_version"))
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_string()
+                self.shared_installed_version(&inner.config, game_id)
             } else {
                 String::new()
             }
@@ -1053,35 +1210,38 @@ impl NestLauncher {
             ))
         })();
 
+        let group = self.shared_release_ids(game_id);
         let mut inner = self.inner.lock().unwrap();
         let has_exe = self.find_game_exe_with_cfg(&inner.config, game_id).is_some();
-        let dl = inner.downloads.get_mut(game_id).unwrap();
-        dl.busy = false;
-        match result {
-            Err(err) => {
-                dl.status = "error".into();
-                dl.error = Some(err.clone());
-                dl.message = format!("Could not check GitHub: {err}");
-            }
-            Ok(picked) => {
-                dl.latest = picked.release.clone();
-                dl.error = None;
-                match picked.release {
-                    None => {
-                        dl.status = if has_exe { "up_to_date" } else { "idle" }.into();
-                        dl.message = "No GitHub releases published yet.".into();
-                    }
-                    Some(rel) if !has_exe => {
-                        dl.status = "available".into();
-                        dl.message = format!("v{} ready to download from GitHub.", rel.version);
-                    }
-                    Some(rel) if picked.update_available => {
-                        dl.status = "available".into();
-                        dl.message = format!("Update v{} is available on GitHub.", rel.version);
-                    }
-                    Some(_) => {
-                        dl.status = "up_to_date".into();
-                        dl.message = format!("Up to date (v{}).", picked.current_version);
+        for sid in &group {
+            let dl = inner.downloads.get_mut(sid).unwrap();
+            dl.busy = false;
+            match &result {
+                Err(err) => {
+                    dl.status = "error".into();
+                    dl.error = Some(err.clone());
+                    dl.message = format!("Could not check GitHub: {err}");
+                }
+                Ok(picked) => {
+                    dl.latest = picked.release.clone();
+                    dl.error = None;
+                    match &picked.release {
+                        None => {
+                            dl.status = if has_exe { "up_to_date" } else { "idle" }.into();
+                            dl.message = "No GitHub releases published yet.".into();
+                        }
+                        Some(rel) if !has_exe => {
+                            dl.status = "available".into();
+                            dl.message = format!("v{} ready to download from GitHub.", rel.version);
+                        }
+                        Some(rel) if picked.update_available => {
+                            dl.status = "available".into();
+                            dl.message = format!("Update v{} is available on GitHub.", rel.version);
+                        }
+                        Some(_) => {
+                            dl.status = "up_to_date".into();
+                            dl.message = format!("Up to date (v{}).", picked.current_version);
+                        }
                     }
                 }
             }
@@ -1100,19 +1260,21 @@ impl NestLauncher {
             ));
         };
         let app_name = rel_cfg.get("app_name").and_then(Value::as_str).unwrap_or(name);
+        let group = self.shared_release_ids(&game_id);
 
         let rel_copy = {
             let mut inner = self.inner.lock().unwrap();
-            if inner.downloads[&game_id].busy {
+            if group.iter().any(|sid| inner.downloads[sid].busy) {
                 return Err(ApiError::new(
                     409,
                     format!("{name} is already checking or downloading."),
                 ));
             }
-            if self.is_game_running_locked(&mut inner, &game_id) {
+            if let Some(rid) = self.running_install_sibling_locked(&mut inner, &game_id) {
+                let rname = self.title_name(&rid);
                 return Err(ApiError::new(
                     409,
-                    format!("Close {name} before downloading or updating it."),
+                    format!("Close {rname} before downloading or updating it."),
                 ));
             }
             if platform::PLATFORM != "windows" && platform::PLATFORM != "linux" {
@@ -1122,17 +1284,25 @@ impl NestLauncher {
                 ));
             }
             self.download_cancels[&game_id].store(false, Ordering::Relaxed);
-            let dl = inner.downloads.get_mut(&game_id).unwrap();
-            let latest = dl.latest.clone();
-            dl.busy = true;
-            dl.status = if latest.is_some() { "downloading" } else { "checking" }.into();
-            dl.downloaded = 0;
-            dl.total = latest.as_ref().map(|r| r.size).unwrap_or(0);
-            dl.error = None;
-            dl.message = match &latest {
+            let latest = inner.downloads[&game_id]
+                .latest
+                .clone()
+                .or_else(|| group.iter().find_map(|sid| inner.downloads[sid].latest.clone()));
+            let status = if latest.is_some() { "downloading" } else { "checking" };
+            let total = latest.as_ref().map(|r| r.size).unwrap_or(0);
+            let message = match &latest {
                 Some(r) => format!("Downloading {app_name} v{}...", r.version),
                 None => "Fetching latest release...".into(),
             };
+            for sid in &group {
+                let dl = inner.downloads.get_mut(sid).unwrap();
+                dl.busy = true;
+                dl.status = status.into();
+                dl.downloaded = 0;
+                dl.total = total;
+                dl.error = None;
+                dl.message = message.clone();
+            }
             latest
         };
 
@@ -1151,6 +1321,7 @@ impl NestLauncher {
         let token = Self::github_token();
         let cancel = Arc::clone(&self.download_cancels[game_id]);
         let dest_dir = self.game_bin_dir(game_id);
+        let group = self.shared_release_ids(game_id);
 
         let mut nonce = [0u8; 6];
         let _ = getrandom::getrandom(&mut nonce);
@@ -1180,10 +1351,12 @@ impl NestLauncher {
                         .release
                         .ok_or_else(|| "No GitHub release found.".to_string())?;
                     let mut inner = self.inner.lock().unwrap();
-                    let dl = inner.downloads.get_mut(game_id).unwrap();
-                    dl.latest = Some(r.clone());
-                    dl.status = "downloading".into();
-                    dl.total = r.size;
+                    for sid in &group {
+                        let dl = inner.downloads.get_mut(sid).unwrap();
+                        dl.latest = Some(r.clone());
+                        dl.status = "downloading".into();
+                        dl.total = r.size;
+                    }
                     r
                 }
             };
@@ -1235,21 +1408,29 @@ impl NestLauncher {
                     hasher.update(chunk);
                     got += chunk.len() as u64;
                     let mut inner = self.inner.lock().unwrap();
-                    let dl = inner.downloads.get_mut(game_id).unwrap();
-                    dl.downloaded = got;
-                    if content_len > 0 {
-                        dl.total = content_len;
-                    }
-                    dl.message = if dl.total > 0 {
+                    let total = if content_len > 0 {
+                        content_len
+                    } else {
+                        inner.downloads[game_id].total
+                    };
+                    let message = if total > 0 {
                         format!(
                             "Downloading v{}... {:.1} / {:.1} MB",
                             rel.version,
                             got as f64 / 1e6,
-                            dl.total as f64 / 1e6
+                            total as f64 / 1e6
                         )
                     } else {
                         format!("Downloading v{}... {:.1} MB", rel.version, got as f64 / 1e6)
                     };
+                    for sid in &group {
+                        let dl = inner.downloads.get_mut(sid).unwrap();
+                        dl.downloaded = got;
+                        if content_len > 0 {
+                            dl.total = content_len;
+                        }
+                        dl.message = message.clone();
+                    }
                 },
             )?;
             if let Some(e) = write_err {
@@ -1266,9 +1447,11 @@ impl NestLauncher {
 
             {
                 let mut inner = self.inner.lock().unwrap();
-                let dl = inner.downloads.get_mut(game_id).unwrap();
-                dl.status = "verifying".into();
-                dl.message = "Verifying SHA-256 checksum...".into();
+                for sid in &group {
+                    let dl = inner.downloads.get_mut(sid).unwrap();
+                    dl.status = "verifying".into();
+                    dl.message = "Verifying SHA-256 checksum...".into();
+                }
             }
 
             let actual_sha: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
@@ -1302,9 +1485,11 @@ impl NestLauncher {
             if asset_name.to_ascii_lowercase().ends_with(".appimage") {
                 {
                     let mut inner = self.inner.lock().unwrap();
-                    let dl = inner.downloads.get_mut(game_id).unwrap();
-                    dl.status = "installing".into();
-                    dl.message = "Installing AppImage...".into();
+                    for sid in &group {
+                        let dl = inner.downloads.get_mut(sid).unwrap();
+                        dl.status = "installing".into();
+                        dl.message = "Installing AppImage...".into();
+                    }
                 }
                 platform::set_executable(&download_path);
                 let target_path = dest_dir.join(format!("{rel_name}-linux-x64.AppImage"));
@@ -1315,9 +1500,11 @@ impl NestLauncher {
             } else {
                 {
                     let mut inner = self.inner.lock().unwrap();
-                    let dl = inner.downloads.get_mut(game_id).unwrap();
-                    dl.status = "unpacking".into();
-                    dl.message = format!("Unpacking v{}...", rel.version);
+                    for sid in &group {
+                        let dl = inner.downloads.get_mut(sid).unwrap();
+                        dl.status = "unpacking".into();
+                        dl.message = format!("Unpacking v{}...", rel.version);
+                    }
                 }
                 let unpacked = stage_dir.join("unpacked");
                 fs::create_dir_all(&unpacked).map_err(|e| e.to_string())?;
@@ -1403,9 +1590,11 @@ impl NestLauncher {
 
                 {
                     let mut inner = self.inner.lock().unwrap();
-                    let dl = inner.downloads.get_mut(game_id).unwrap();
-                    dl.status = "installing".into();
-                    dl.message = format!("Installing v{}...", rel.version);
+                    for sid in &group {
+                        let dl = inner.downloads.get_mut(sid).unwrap();
+                        dl.status = "installing".into();
+                        dl.message = format!("Installing v{}...", rel.version);
+                    }
                 }
                 releases::install_tree_safe(&top, &dest_dir, platform::PLATFORM)
                     .map_err(|e| e.to_string())?;
@@ -1420,36 +1609,41 @@ impl NestLauncher {
             }
 
             let mut inner = self.inner.lock().unwrap();
-            {
-                let gcfg = Self::ensure_game_cfg(&mut inner.config, game_id);
+            let now = platform::unix_secs();
+            for sid in &group {
+                let gcfg = Self::ensure_game_cfg(&mut inner.config, sid);
                 gcfg.insert("installed_version".into(), json!(rel.version));
                 gcfg.insert("installed_tag".into(), json!(rel.tag));
                 gcfg.insert("installed_asset".into(), json!(asset_name));
-                gcfg.insert("installed_at".into(), json!(platform::unix_secs()));
+                gcfg.insert("installed_at".into(), json!(now));
                 gcfg.remove("exe_override");
             }
             self.save_config(&inner.config).map_err(|e| e.message)?;
             let _ = self.sync_game_ini_locked(&mut inner, game_id);
-            let dl = inner.downloads.get_mut(game_id).unwrap();
-            dl.busy = false;
-            dl.status = "up_to_date".into();
-            dl.error = None;
-            dl.message = format!("Installed v{}. Ready for sortie.", rel.version);
+            for sid in &group {
+                let dl = inner.downloads.get_mut(sid).unwrap();
+                dl.busy = false;
+                dl.status = "up_to_date".into();
+                dl.error = None;
+                dl.message = format!("Installed v{}. Ready for sortie.", rel.version);
+            }
             Ok(())
         })();
 
         if let Err(err) = res {
             let cancelled = cancel.load(Ordering::Relaxed);
             let mut inner = self.inner.lock().unwrap();
-            let dl = inner.downloads.get_mut(game_id).unwrap();
-            dl.busy = false;
-            dl.status = if cancelled { "available" } else { "error" }.into();
-            dl.error = if cancelled { None } else { Some(err.clone()) };
-            dl.message = if cancelled {
-                "Download cancelled.".into()
-            } else {
-                format!("Install failed: {err}")
-            };
+            for sid in &group {
+                let dl = inner.downloads.get_mut(sid).unwrap();
+                dl.busy = false;
+                dl.status = if cancelled { "available" } else { "error" }.into();
+                dl.error = if cancelled { None } else { Some(err.clone()) };
+                dl.message = if cancelled {
+                    "Download cancelled.".into()
+                } else {
+                    format!("Install failed: {err}")
+                };
+            }
         }
 
         let _ = fs::remove_dir_all(&stage_dir);
@@ -1513,11 +1707,14 @@ impl NestLauncher {
         let path_str = path.to_string_lossy().into_owned();
         {
             let mut inner = self.inner.lock().unwrap();
-            if self.is_game_running_locked(&mut inner, game_id) {
-                return Err(ApiError::new(
-                    409,
-                    format!("Close {name} before changing its disc."),
-                ));
+            if let Some(rid) = self.running_install_sibling_locked(&mut inner, game_id) {
+                let rname = self.title_name(&rid);
+                let msg = if rid == game_id {
+                    format!("Close {name} before changing its disc.")
+                } else {
+                    format!("Close {rname} before changing {name}'s disc.")
+                };
+                return Err(ApiError::new(409, msg));
             }
             Self::ensure_game_cfg(&mut inner.config, game_id)
                 .insert("disc_path".into(), json!(path_str));
@@ -1530,7 +1727,7 @@ impl NestLauncher {
             if info.status == "verified" && title.get("release").is_some_and(|v| !v.is_null()) {
                 let ini_path = self.game_settings_path(game_id);
                 let mut values = ini::read_settings(&ini_path);
-                values.insert("disc".into(), path_str);
+                values.insert(Self::disc_setting_key(&title), path_str);
                 let _ = ini::write_settings(&ini_path, &values);
             }
         }
@@ -1684,7 +1881,7 @@ impl NestLauncher {
             let name = title.get("name").and_then(Value::as_str).unwrap_or(tid);
             {
                 let mut inner = self.inner.lock().unwrap();
-                if self.is_game_running_locked(&mut inner, tid) {
+                if self.running_install_sibling_locked(&mut inner, tid).is_some() {
                     continue;
                 }
             }
@@ -1711,7 +1908,7 @@ impl NestLauncher {
                 if title.get("release").is_some_and(|v| !v.is_null()) {
                     let ini_path = self.game_settings_path(tid);
                     let mut values = ini::read_settings(&ini_path);
-                    values.insert("disc".into(), pstr.clone());
+                    values.insert(Self::disc_setting_key(title), pstr.clone());
                     let _ = ini::write_settings(&ini_path, &values);
                 }
                 matched_by_id.insert(
@@ -1795,17 +1992,23 @@ impl NestLauncher {
             return Err(ApiError::new(400, format!("{name} is not recompiled yet.")));
         }
         let mut inner = self.inner.lock().unwrap();
+        let shared_ids = self.shared_install_ids(gid);
         match body.get("path").and_then(Value::as_str).map(str::trim) {
             None | Some("") => {
-                Self::ensure_game_cfg(&mut inner.config, gid).remove("exe_override");
+                for sid in &shared_ids {
+                    Self::ensure_game_cfg(&mut inner.config, sid).remove("exe_override");
+                }
             }
             Some(p) => {
                 let resolved = platform::expand_and_abs(p);
                 if !resolved.is_file() {
                     return Err(ApiError::new(400, "There is no executable at that path."));
                 }
-                Self::ensure_game_cfg(&mut inner.config, gid)
-                    .insert("exe_override".into(), json!(resolved.to_string_lossy()));
+                let s = resolved.to_string_lossy().into_owned();
+                for sid in &shared_ids {
+                    Self::ensure_game_cfg(&mut inner.config, sid)
+                        .insert("exe_override".into(), json!(s));
+                }
             }
         }
         self.save_config(&inner.config)?;
@@ -1836,10 +2039,20 @@ impl NestLauncher {
 
         let exe = {
             let mut inner = self.inner.lock().unwrap();
-            if self.is_game_running_locked(&mut inner, gid) {
-                return Err(ApiError::new(409, format!("{name} is already running.")));
+            if let Some(rid) = self.running_install_sibling_locked(&mut inner, gid) {
+                let rname = self.title_name(&rid);
+                let msg = if rid == gid {
+                    format!("{name} is already running.")
+                } else {
+                    format!("{rname} is already running. Close it before launching {name}.")
+                };
+                return Err(ApiError::new(409, msg));
             }
-            if inner.downloads[gid].busy {
+            if self
+                .shared_install_ids(gid)
+                .iter()
+                .any(|sid| inner.downloads[sid].busy)
+            {
                 return Err(ApiError::new(
                     409,
                     format!("{name} is currently downloading or updating."),
@@ -1862,13 +2075,11 @@ impl NestLauncher {
         let _ = self.sync_game_ini_locked(&mut inner, gid);
         let ini_path = self.game_settings_path(gid);
         let mut values = ini::read_settings(&ini_path);
-        let is_shared = title.get("launch_title").is_some();
-        if (!is_shared && values.get("disc").map(String::as_str) != Some(disc_path.as_str()))
+        let disc_key = Self::disc_setting_key(&title);
+        if values.get(&disc_key).map(String::as_str) != Some(disc_path.as_str())
             || values.get("update_check").map(String::as_str) != Some("off")
         {
-            if !is_shared {
-                values.insert("disc".into(), disc_path.clone());
-            }
+            values.insert(disc_key, disc_path.clone());
             values.insert("update_check".into(), "off".into());
             ini::write_settings(&ini_path, &values)
                 .map_err(|e| ApiError::new(500, e.to_string()))?;
@@ -1876,7 +2087,6 @@ impl NestLauncher {
 
         let cwd = exe.parent().unwrap_or_else(|| Path::new("."));
         let args = if let Some(lt) = title.get("launch_title").and_then(Value::as_str) {
-            let memcard = data_dir.join("memcard");
             vec![
                 "--no-launcher".to_string(),
                 "--title".to_string(),
@@ -1885,11 +2095,6 @@ impl NestLauncher {
                 disc_path,
                 "--data".to_string(),
                 data_dir.to_string_lossy().into_owned(),
-                "--memcard".to_string(),
-                memcard.to_string_lossy().into_owned(),
-                "--window".to_string(),
-                "--gpu".to_string(),
-                "--audio".to_string(),
             ]
         } else {
             vec![
@@ -1964,11 +2169,14 @@ impl NestLauncher {
         let gid = game_id.unwrap();
         let name = title.get("name").and_then(Value::as_str).unwrap_or(gid);
         let mut inner = self.inner.lock().unwrap();
-        if self.is_game_running_locked(&mut inner, gid) {
-            return Err(ApiError::new(
-                409,
-                format!("Close {name} before clearing its shader cache."),
-            ));
+        if let Some(rid) = self.running_install_sibling_locked(&mut inner, gid) {
+            let rname = self.title_name(&rid);
+            let msg = if rid == gid {
+                format!("Close {name} before clearing its shader cache.")
+            } else {
+                format!("Close {rname} before clearing {name}'s shader cache.")
+            };
+            return Err(ApiError::new(409, msg));
         }
         let cache_dir = self.game_data_dir(gid).join("cache");
         if cache_dir.is_dir() {
@@ -2000,16 +2208,20 @@ impl NestLauncher {
         };
 
         let has_release = title.get("release").is_some_and(|v| !v.is_null());
-        let (exe, installed, running, exe_override, play_seconds, has_custom_cover, settings, tex_dir, dl) = {
+        let shared_ids = self.shared_install_ids(tid);
+        let (exe, installed, running, install_running, exe_override, play_seconds, has_custom_cover, settings, tex_dir, dl) = {
             let mut inner = self.inner.lock().unwrap();
             let exe = self.find_game_exe_with_cfg(&inner.config, tid);
             let installed = exe.is_some();
             let running = self.is_game_running_locked(&mut inner, tid);
+            let install_running = self.running_install_sibling_locked(&mut inner, tid).is_some();
             let gcfg = Self::get_game_cfg(&inner.config, tid);
-            let exe_override = gcfg
-                .and_then(|g| g.get("exe_override"))
-                .and_then(Value::as_str)
-                .is_some_and(|s| !s.is_empty());
+            let exe_override = shared_ids.iter().any(|sid| {
+                Self::get_game_cfg(&inner.config, sid)
+                    .and_then(|g| g.get("exe_override"))
+                    .and_then(Value::as_str)
+                    .is_some_and(|s| !s.is_empty())
+            });
             let play_seconds = gcfg
                 .and_then(|g| g.get("play_seconds"))
                 .and_then(Value::as_u64)
@@ -2034,6 +2246,7 @@ impl NestLauncher {
                 exe,
                 installed,
                 running,
+                install_running,
                 exe_override,
                 play_seconds,
                 has_custom_cover,
@@ -2046,11 +2259,7 @@ impl NestLauncher {
         let installed_ver = {
             let inner = self.inner.lock().unwrap();
             if installed {
-                Self::get_game_cfg(&inner.config, tid)
-                    .and_then(|g| g.get("installed_version"))
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_string()
+                self.shared_installed_version(&inner.config, tid)
             } else {
                 String::new()
             }
@@ -2073,7 +2282,7 @@ impl NestLauncher {
             })
         });
 
-        let ready = has_release && installed && disc_info.status == "verified" && !dl.busy && !running;
+        let ready = has_release && installed && disc_info.status == "verified" && !dl.busy && !install_running;
         let release_url = latest
             .map(|l| l.page_url.clone())
             .filter(|s| !s.is_empty())

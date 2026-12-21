@@ -220,7 +220,7 @@
       "short_name": "Armored Core 3",
       "plat": "PS2",
       "year": 2002,
-      "status": "dev",
+      "status": "playable",
       "target": "layered",
       "install_dir": "layered",
       "launch_title": "ac3",
@@ -238,6 +238,8 @@
           "linux": ["layered", "Layered-PC-linux-x64.AppImage"]
         }
       },
+      "supported_controller_layouts": ["classic"],
+      "supported_audio_modes": ["stereo", "hrtf"],
       "blurb": "Centuries after retreating beneath the surface into Layered, humanity lives under the watchful eye of an AI called The Controller, until its authority begins to crack.",
       "briefing": "In the subterranean metropolis of Layered, an artificial intelligence known as The Controller regulates life while Mirage, Crest, and Kisaragi vie for dominance. As a Raven for Global Cortex, take on corporate sorties, team up with consorts, and confront a failing system.",
       "cover": {
@@ -259,7 +261,7 @@
       "short_name": "Silent Line",
       "plat": "PS2",
       "year": 2003,
-      "status": "dev",
+      "status": "playable",
       "target": "layered",
       "install_dir": "layered",
       "launch_title": "ac3sl",
@@ -277,6 +279,8 @@
           "linux": ["layered", "Layered-PC-linux-x64.AppImage"]
         }
       },
+      "supported_controller_layouts": ["classic"],
+      "supported_audio_modes": ["stereo", "hrtf"],
       "blurb": "With Layered's surface finally open, every expedition sent beyond the frontier called the Silent Line vanishes, until the corporations send Ravens to cross it.",
       "briefing": "After The Controller's destruction, humanity returns to the surface and discovers a mysterious perimeter beyond which all contact is lost: the Silent Line. Investigate the unseen force guarding the frontier, train your own AI wingman, and carry over your Armored Core 3 save.",
       "cover": {

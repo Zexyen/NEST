@@ -239,7 +239,7 @@
           "values": ["stereo", "hrtf", "surround_51", "surround_71"],
           "labels": ["Stereo (Original)", "Headphones (3D HRTF)", "5.1 Surround", "7.1 Surround"],
           "default": "stereo",
-          "help": "Spatial audio powered by Steam Audio: original stereo, 3D binaural headphone HRTF, or discrete 5.1 / 7.1 surround."
+          "help": "Spatial audio powered by Steam Audio: original stereo, 3D binaural headphone HRTF, or discrete 5.1 / 7.1 surround. Games without 5.1 / 7.1 support (such as Layered) fall back to Stereo."
         }
       ]
     },
@@ -254,7 +254,7 @@
           "values": ["classic", "classic_analog", "modern"],
           "labels": ["Classic", "Classic + Analog", "Modern"],
           "default": "classic",
-          "help": "Classic uses original PS2 buttons; Classic + Analog (where supported, falls back to Classic on Deimos) adds dual-stick movement/look; Modern is an AC6-style twin-stick preset."
+          "help": "Classic uses original PS2 buttons; Classic + Analog adds dual-stick movement/look; Modern is an AC6-style twin-stick preset. Unsupported presets fall back to Classic."
         },
         {
           "key": "invert_look_y",
@@ -518,6 +518,33 @@
           "kind": "key",
           "default": "BACKSPACE",
           "help": "Presses Select in menus."
+        },
+        {
+          "key": "bind.keyboard.game.purge_weapon",
+          "label": "Purge right arm / back / inside",
+          "kind": "key",
+          "default": "NONE",
+          "games": ["ac3", "sl"],
+          "per_game_only": true,
+          "help": "Drops the selected weapon (right arm, back, or inside) in a mission: one key for L1 + R1 + L2 + R2 + Weapon change (Triangle unless Key Assign moved it). Weapon arms can't be dropped."
+        },
+        {
+          "key": "bind.keyboard.game.purge_left_arm",
+          "label": "Purge left arm",
+          "kind": "key",
+          "default": "NONE",
+          "games": ["ac3", "sl"],
+          "per_game_only": true,
+          "help": "Drops the left arm part in a mission: one key for L1 + R1 + L2 + R2 + Circle (or the button Key Assign gave it)."
+        },
+        {
+          "key": "bind.keyboard.game.purge_extension",
+          "label": "Purge extension",
+          "kind": "key",
+          "default": "NONE",
+          "games": ["ac3", "sl"],
+          "per_game_only": true,
+          "help": "Drops the extension in a mission: one key for L1 + R1 + L2 + R2 + L3 (or the button Key Assign gave it)."
         }
       ]
     },
@@ -559,7 +586,7 @@
           "values": ["on", "off"],
           "labels": ["On", "Off"],
           "default": "on",
-          "help": "Automatically check GitHub for newer Phobos & Deimos releases when NEST opens."
+          "help": "Automatically check GitHub for newer port releases when NEST opens."
         },
         {
           "key": "ac2_save_dir",

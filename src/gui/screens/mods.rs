@@ -208,9 +208,28 @@ fn side_panels(app: &NestApp, p: &Painter, col: Rect, acc: Color32) {
         .iter()
         .map(|g| (format!("{} · {}", s(&g["code"]), s(&g["short_name"])), summarize_mods(app, g), hex(0x5cff9d)))
         .collect();
-    let status: Vec<(String, String, Color32)> = games
+    let mut seen_dirs = std::collections::HashSet::new();
+    let unique_games: Vec<&Value> = games
         .iter()
-        .map(|g| (format!("{} custom files", s(&g["code"])), format!("{} files", g["texture_pack"]["files"].as_u64().unwrap_or(0)), hex(0xeaf3ff)))
+        .filter(|g| {
+            let key = g["install_dir"]
+                .as_str()
+                .filter(|d| !d.is_empty())
+                .unwrap_or_else(|| s(&g["id"]));
+            seen_dirs.insert(key.to_string())
+        })
+        .collect();
+    let status: Vec<(String, String, Color32)> = unique_games
+        .iter()
+        .map(|g| {
+            let code = s(&g["code"]);
+            let label = if unique_games.iter().filter(|o| s(&o["code"]) == code).count() > 1 {
+                format!("{code} · {}", s(&g["short_name"]))
+            } else {
+                format!("{code} custom files")
+            };
+            (label, format!("{} files", g["texture_pack"]["files"].as_u64().unwrap_or(0)), hex(0xeaf3ff))
+        })
         .collect();
     let mut top = col.min.y;
     for (title, lines) in [("MOD OVERVIEW", &overview), ("TEXTURE PACK STATUS", &status)] {
