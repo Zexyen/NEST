@@ -476,7 +476,66 @@ pub fn lerp_color(a: Color32, b: Color32, t: f32) -> Color32 {
 
 // ---------------------------------------------------------------- scope bar
 
-/// `renderScopeBar` for Mods and Settings: ALL GAMES (UNIFIED) plus one pill per playable
+/// Compact scope pill label for a title (e.g. `AC2`, `AC2:AA`, `AC3`, `SL`).
+pub fn scope_pill_label(g: &Value) -> String {
+    g["abbr"]
+        .as_str()
+        .filter(|v| !v.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| s(&g["id"]).to_uppercase())
+}
+
+struct ScopePillLayout {
+    font_size: f32,
+    pad_l: f32,
+    dot_gap: f32,
+    pad_r: f32,
+    gap: f32,
+}
+
+const SCOPE_PILL_DEFAULT: ScopePillLayout = ScopePillLayout {
+    font_size: 13.0,
+    pad_l: 14.0,
+    dot_gap: 7.0,
+    pad_r: 14.0,
+    gap: 8.0,
+};
+
+const SCOPE_PILL_COMPACT: ScopePillLayout = ScopePillLayout {
+    font_size: 11.0,
+    pad_l: 11.0,
+    dot_gap: 5.0,
+    pad_r: 11.0,
+    gap: 5.0,
+};
+
+impl ScopePillLayout {
+    fn lerp(a: &Self, b: &Self, t: f32) -> Self {
+        let t = t.clamp(0.0, 1.0);
+        let l = |x: f32, y: f32| x + (y - x) * t;
+        Self {
+            font_size: l(a.font_size, b.font_size),
+            pad_l: l(a.pad_l, b.pad_l),
+            dot_gap: l(a.dot_gap, b.dot_gap),
+            pad_r: l(a.pad_r, b.pad_r),
+            gap: l(a.gap, b.gap),
+        }
+    }
+
+    fn dot_radius(&self) -> f32 {
+        if self.font_size >= 12.0 { 3.5 } else { 3.0 }
+    }
+
+    fn text_offset(&self) -> f32 {
+        self.pad_l + self.dot_radius() * 2.0 + self.dot_gap
+    }
+
+    fn pad_total(&self) -> f32 {
+        self.text_offset() + self.pad_r
+    }
+}
+
+/// `renderScopeBar` for Mods and Settings: ALL GAMES plus one short-name pill per playable
 /// game, and on the right the sync status with SYNC ALL NOW / SWITCH TO CUSTOM / RE-SYNC.
 pub fn scope_bar(app: &mut NestApp, ui: &mut Ui, stage: &crate::gui::Stage, acc: Color32) {
     let p = ui.painter().clone();
@@ -485,12 +544,20 @@ pub fn scope_bar(app: &mut NestApp, ui: &mut Ui, stage: &crate::gui::Stage, acc:
     let cy = top + 21.0;
     p.line_segment([Pos2::new(left, top + 52.0), Pos2::new(right, top + 52.0)], Stroke::new(1.0, rgba(255, 255, 255, 0.1)));
     let lbl = draw::text(&p, Pos2::new(left, cy), Align2::LEFT_CENTER, "SCOPE", Face::Orb700, 12.0, hex(0x7f93b0), 0.26);
-    let x0 = lbl.max.x + 0.26 * 12.0 + 8.0 + 10.0;
+    let x0 = lbl.max.x + 0.26 * 12.0 + 16.0;
 
     let playables = playable_titles(app);
-    let mut pills: Vec<(String, String, Color32)> = vec![("unified".into(), "ALL GAMES (UNIFIED)".into(), Color32::TRANSPARENT)];
+    let mut pills: Vec<(String, String, String, Color32)> = vec![(
+        "unified".into(),
+        "ALL GAMES".into(),
+        "All Games (Unified)".into(),
+        Color32::TRANSPARENT,
+    )];
     for g in &playables {
-        pills.push((s(&g["id"]).into(), format!("{} · {}", s(&g["code"]), s(&g["short_name"])), acc_of(g)));
+        let code = s(&g["code"]);
+        let name = s(&g["name"]);
+        let tip = if code.is_empty() { name.into() } else { format!("{code} · {name}") };
+        pills.push((s(&g["id"]).into(), scope_pill_label(g), tip, acc_of(g)));
     }
 
     // Right side.
@@ -504,27 +571,56 @@ pub fn scope_bar(app: &mut NestApp, ui: &mut Ui, stage: &crate::gui::Stage, acc:
             None => (String::new(), theme::DIM, None, false),
         }
     };
-    // Like the old flexbox: pills and the status text shrink in proportion to their natural
-    // width (never below their longest word) and wrap onto two lines; the button doesn't.
-    const PILL_PAD: f32 = 32.0 + 15.0 + 2.0;
+
     let width = |t: &str, face: Face, size: f32, em: f32| draw::text_width(&p, t, face, size, em);
     let longest = |t: &str, face: Face, size: f32, em: f32| t.split_whitespace().map(|w| width(w, face, size, em)).fold(0.0, f32::max);
-    let btn_w = btn.map_or(0.0, |b| smbtn_width(&p, b, 12.0, 14.0) + 10.0);
-    let mut widths: Vec<(f32, f32)> = pills.iter().map(|(_, l, _)| (width(l, Face::Orb700, 13.0, 0.14) + PILL_PAD, longest(l, Face::Orb700, 13.0, 0.14) + PILL_PAD)).collect();
-    widths.push((width(&text, Face::Raj600, 14.0, 0.12), longest(&text, Face::Raj600, 14.0, 0.12)));
-    let avail = right - x0 - btn_w - 10.0 * pills.len() as f32;
-    let total: f32 = widths.iter().map(|w| w.0).sum();
-    let k = if total > avail && total > 0.0 { avail / total } else { 1.0 };
-    let widths: Vec<f32> = widths.iter().map(|&(nat, min)| (nat * k).max(min).min(nat)).collect();
-    let wrapped = |t: &str, face: Face, size: f32, em: f32, w: f32, col: Color32| draw::galley(&p, t, theme::font(face, size), col, em, Some(w + 1.0));
+
+    let btn_w = btn.map_or(0.0, |b| smbtn_width(&p, b, 12.0, 14.0));
+    let btn_gap = if btn.is_some() { 14.0 } else { 0.0 };
+    let status_right = right - btn_w - btn_gap;
+    let status_gap = if text.is_empty() { 0.0 } else { 18.0 };
+    let status_nat = if text.is_empty() { 0.0 } else { width(&text, Face::Raj600, 14.0, 0.12) };
+    let status_min = if text.is_empty() { 0.0 } else { (status_nat * 0.55).max(longest(&text, Face::Raj600, 14.0, 0.12)).min(status_nat) };
+
+    let measure_pills = |lay: &ScopePillLayout| -> (Vec<f32>, f32) {
+        let ws: Vec<f32> = pills
+            .iter()
+            .map(|(_, l, _, _)| width(l, Face::Orb700, lay.font_size, 0.14) + lay.pad_total())
+            .collect();
+        let total = ws.iter().sum::<f32>() + lay.gap * pills.len().saturating_sub(1) as f32;
+        (ws, total)
+    };
+
+    // Keep pills on one crisp line; if many titles exist, tighten padding/size smoothly so
+    // the pills and the right-side status text never collide.
+    let max_pills_w = (status_right - x0 - status_min - status_gap).max(0.0);
+    let (mut lay, mut widths, mut pills_total) = {
+        let (ws, tot) = measure_pills(&SCOPE_PILL_DEFAULT);
+        (SCOPE_PILL_DEFAULT, ws, tot)
+    };
+    if pills_total > max_pills_w {
+        let (ws_c, tot_c) = measure_pills(&SCOPE_PILL_COMPACT);
+        if tot_c <= max_pills_w && pills_total > tot_c {
+            let t = (pills_total - max_pills_w) / (pills_total - tot_c);
+            lay = ScopePillLayout::lerp(&SCOPE_PILL_DEFAULT, &SCOPE_PILL_COMPACT, t);
+            let (ws, tot) = measure_pills(&lay);
+            widths = ws;
+            pills_total = tot;
+        } else {
+            lay = SCOPE_PILL_COMPACT;
+            widths = ws_c;
+            pills_total = tot_c;
+        }
+    }
 
     let mut x = x0;
     let mut picked = None;
-    for (i, (id, label, gacc)) in pills.iter().enumerate() {
+    let dot_r = lay.dot_radius();
+    for (i, (id, label, tip, gacc)) in pills.iter().enumerate() {
         let on = app.set_scope == *id;
         let w = widths[i];
         let rect = Rect::from_min_size(Pos2::new(x, cy - 18.0), Vec2::new(w, 36.0));
-        let r = hit(ui, rect, ("scope", id.as_str()));
+        let r = hit(ui, rect, ("scope", id.as_str())).on_hover_text(tip);
         let pts = draw::parallelogram(rect, 8.0);
         if on {
             draw::glow(&p, rect, alpha(acc, 0.55), 18.0, 0.0);
@@ -541,18 +637,16 @@ pub fn scope_bar(app: &mut NestApp, ui: &mut Ui, stage: &crate::gui::Stage, acc:
         }
         let col = if on { hex(0x02050c) } else if r.hovered() { Color32::WHITE } else { hex(0x9eb5d0) };
         let dot = if on || *gacc == Color32::TRANSPARENT { col } else { *gacc };
-        p.circle_filled(Pos2::new(rect.min.x + 16.0 + 3.5, cy), 3.5, dot);
-        let g = wrapped(label, Face::Orb700, 13.0, 0.14, w - PILL_PAD, col);
-        p.galley(Pos2::new(rect.min.x + 16.0 + 15.0, cy - g.size().y / 2.0), g, col);
+        p.circle_filled(Pos2::new(rect.min.x + lay.pad_l + dot_r, cy), dot_r, dot);
+        draw::text(&p, Pos2::new(rect.min.x + lay.text_offset(), cy), Align2::LEFT_CENTER, label, Face::Orb700, lay.font_size, col, 0.14);
         if r.clicked() {
             picked = Some(id.clone());
         }
-        x += w + 10.0;
+        x += w + lay.gap;
     }
 
     if let Some(b) = btn {
-        let w = btn_w - 10.0;
-        let rect = Rect::from_min_size(Pos2::new(right - w, cy - 18.0), Vec2::new(w, 36.0));
+        let rect = Rect::from_min_size(Pos2::new(right - btn_w, cy - 18.0), Vec2::new(btn_w, 36.0));
         if smbtn(ui, rect, b, accent, acc, true) {
             if app.set_scope == "unified" {
                 app.sfx(Sfx::Confirm);
@@ -571,9 +665,27 @@ pub fn scope_bar(app: &mut NestApp, ui: &mut Ui, stage: &crate::gui::Stage, acc:
         }
     }
     if !text.is_empty() {
-        let w = *widths.last().unwrap();
-        let g = wrapped(&text, Face::Raj600, 14.0, 0.12, w, color);
-        p.galley(Pos2::new(right - btn_w - w, cy - g.size().y / 2.0), g, color);
+        let pills_end = x0 + pills_total;
+        let status_avail = (status_right - pills_end - status_gap).max(0.0);
+        if status_nat <= status_avail {
+            draw::text(&p, Pos2::new(status_right, cy), Align2::RIGHT_CENTER, &text, Face::Raj600, 14.0, color, 0.12);
+        } else if status_avail > 20.0 {
+            let mut job = egui::text::LayoutJob::default();
+            job.append(
+                &text,
+                0.0,
+                egui::TextFormat {
+                    extra_letter_spacing: 0.12 * 14.0,
+                    font_id: theme::font(Face::Raj600, 14.0),
+                    color,
+                    ..Default::default()
+                },
+            );
+            job.wrap.max_width = status_avail;
+            job.halign = egui::Align::RIGHT;
+            let g = p.layout_job(job);
+            p.galley(Pos2::new(status_right, cy - g.size().y / 2.0), g, color);
+        }
     }
 
     if let Some(id) = picked {

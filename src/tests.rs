@@ -1306,3 +1306,36 @@ fn test_real_chdman_images() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
+#[test]
+fn test_catalog_scope_abbreviations() {
+    let catalog: serde_json::Value = serde_json::from_str(crate::assets::CATALOG_JSON).unwrap();
+    let titles = catalog["titles"].as_array().unwrap();
+    assert!(!titles.is_empty());
+
+    let mut by_id = std::collections::HashMap::new();
+    for t in titles {
+        let id = t["id"].as_str().unwrap();
+        let label = crate::gui::screens::common::scope_pill_label(t);
+        assert!(!label.is_empty(), "missing abbr for {id}");
+        assert!(label.len() <= 8, "scope label too long for {id}: {label}");
+        assert!(!label.contains(char::is_whitespace), "scope label should be compact for {id}: {label}");
+        by_id.insert(id, label);
+    }
+
+    for (id, expected) in [
+        ("ac2", "AC2"),
+        ("aa", "AC2:AA"),
+        ("ac3", "AC3"),
+        ("sl", "SL"),
+        ("ac4", "AC4"),
+        ("fa", "FA"),
+        ("ac5", "ACV"),
+        ("vd", "VD"),
+    ] {
+        assert_eq!(by_id.get(id).map(String::as_str), Some(expected), "id={id}");
+    }
+
+    // Fallback when abbr is absent uses uppercased id.
+    assert_eq!(crate::gui::screens::common::scope_pill_label(&json!({ "id": "ac6" })), "AC6");
+}
+
