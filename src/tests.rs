@@ -1046,6 +1046,46 @@ fn test_layered_shared_install_settings_and_launch() {
         400
     );
 
+    // AC2/AA-only gameplay bindings and analog invert_look_y are rejected for Layered; Layered's game.* keys work
+    for unsupported_key in ["bind.keyboard.play.up", "bind.keyboard.play.r1", "invert_look_y"] {
+        let val = if unsupported_key == "invert_look_y" { "on" } else { "I" };
+        assert_eq!(
+            launcher
+                .set_game_setting(&json!({ "game": "ac3", "key": unsupported_key, "value": val }))
+                .unwrap_err()
+                .status,
+            400,
+            "ac3 should reject {unsupported_key}"
+        );
+        assert_eq!(
+            launcher
+                .set_game_setting(&json!({ "game": "sl", "key": unsupported_key, "value": val }))
+                .unwrap_err()
+                .status,
+            400,
+            "sl should reject {unsupported_key}"
+        );
+    }
+    assert_eq!(
+        launcher
+            .set_game_setting(&json!({ "game": "ac2", "key": "bind.keyboard.game.purge_weapon", "value": "P" }))
+            .unwrap_err()
+            .status,
+        400
+    );
+    launcher
+        .set_game_setting(&json!({ "game": "ac3", "key": "bind.keyboard.game.up", "value": "W" }))
+        .unwrap();
+    assert_eq!(
+        ini::read_settings(&launcher.game_settings_path("sl"))
+            .get("bind.keyboard.game.up")
+            .map(String::as_str),
+        Some("W")
+    );
+    launcher
+        .set_game_setting(&json!({ "game": "ac3", "key": "bind.keyboard.game.up", "value": null }))
+        .unwrap();
+
     // Per-game purge key does not break unified mode and survives unified sync
     let after_purge = launcher
         .set_game_setting(&json!({
