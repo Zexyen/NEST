@@ -981,6 +981,16 @@ impl NestLauncher {
         let key = key.unwrap();
         let rows = ini::catalog_rows(&self.settings_catalog, platform::PLATFORM);
         let row = rows[key];
+        if value.is_some_and(|v| !v.is_null()) {
+            if let Some(games) = row.get("games").and_then(Value::as_array) {
+                if !games.iter().any(|g| g.as_str() == Some(game_id)) {
+                    return Err(ApiError::new(
+                        400,
+                        format!("{name} does not support setting '{key}'."),
+                    ));
+                }
+            }
+        }
         if key == "controller_layout" {
             if let Some(vs) = value.and_then(Value::as_str) {
                 if let Some(sup) = title.get("supported_controller_layouts").and_then(Value::as_array) {

@@ -271,6 +271,7 @@
           "values": ["off", "on"],
           "labels": ["Off", "On"],
           "default": "off",
+          "games": ["ac2", "aa"],
           "help": "With analog/Modern controller layouts, pushing the right stick up looks down."
         },
         {
@@ -280,7 +281,7 @@
           "values": ["on", "off"],
           "labels": ["On", "Off"],
           "default": "on",
-          "help": "Native raw mouse camera in missions and the arena (LMB fire, RMB blade/event, wheel swap weapon). Releases cursor in menus."
+          "help": "Native raw mouse camera in missions and the arena (LMB fire, RMB blade/event, wheel swap weapon, MMB center camera). Releases cursor in menus."
         },
         {
           "key": "mouse_sensitivity",
@@ -322,6 +323,7 @@
           "label": "Move forward",
           "kind": "key",
           "default": "W",
+          "games": ["ac2", "aa"],
           "help": "Moves your AC forward in missions and the arena."
         },
         {
@@ -329,6 +331,7 @@
           "label": "Move back",
           "kind": "key",
           "default": "S",
+          "games": ["ac2", "aa"],
           "help": "Moves your AC backward in missions and the arena."
         },
         {
@@ -336,6 +339,7 @@
           "label": "Strafe left",
           "kind": "key",
           "default": "A",
+          "games": ["ac2", "aa"],
           "help": "Strafes left in missions and the arena."
         },
         {
@@ -343,6 +347,7 @@
           "label": "Strafe right",
           "kind": "key",
           "default": "D",
+          "games": ["ac2", "aa"],
           "help": "Strafes right in missions and the arena."
         },
         {
@@ -350,6 +355,7 @@
           "label": "Boost / jump",
           "kind": "key",
           "default": "SPACE",
+          "games": ["ac2", "aa"],
           "help": "Jumps and fires boosters in missions and the arena."
         },
         {
@@ -357,6 +363,7 @@
           "label": "Over boost",
           "kind": "key",
           "default": "LEFT SHIFT",
+          "games": ["ac2", "aa"],
           "help": "Activates Over Boost in missions and the arena."
         },
         {
@@ -364,6 +371,7 @@
           "label": "Limiter release",
           "kind": "key",
           "default": "X",
+          "games": ["ac2", "aa"],
           "help": "Activates Limiter Release on cores with OB Limit."
         },
         {
@@ -371,6 +379,7 @@
           "label": "Fire weapon (also LMB)",
           "kind": "key",
           "default": "F",
+          "games": ["ac2", "aa"],
           "help": "Fires the active weapon. Left mouse button also fires when Mouse camera is on."
         },
         {
@@ -378,6 +387,7 @@
           "label": "Blade / event (also RMB)",
           "kind": "key",
           "default": "E",
+          "games": ["ac2", "aa"],
           "help": "Swings the laser blade and activates switches/doors."
         },
         {
@@ -385,6 +395,7 @@
           "label": "Change weapon (also wheel)",
           "kind": "key",
           "default": "Q",
+          "games": ["ac2", "aa"],
           "help": "Cycles equipped weapons. Mouse wheel also swaps weapons."
         },
         {
@@ -392,6 +403,7 @@
           "label": "Extension",
           "kind": "key",
           "default": "R",
+          "games": ["ac2", "aa"],
           "help": "Triggers your AC's equipped Extension part."
         },
         {
@@ -399,6 +411,7 @@
           "label": "Center camera (also MMB)",
           "kind": "key",
           "default": "C",
+          "games": ["ac2", "aa"],
           "help": "Resets vertical camera pitch to level."
         },
         {
@@ -406,6 +419,7 @@
           "label": "Map",
           "kind": "key",
           "default": "M",
+          "games": ["ac2", "aa"],
           "help": "Opens and closes the mission map overlay."
         },
         {
@@ -413,6 +427,7 @@
           "label": "Pause (also Esc)",
           "kind": "key",
           "default": "ENTER",
+          "games": ["ac2", "aa"],
           "help": "Pauses a mission or skips dialogue cutscenes."
         },
         {
@@ -420,112 +435,208 @@
           "label": "Menu up",
           "kind": "key",
           "default": "UP ARROW",
-          "help": "Moves up in menus."
+          "help": "Moves up in menus.",
+          "target_overrides": {
+            "layered": {
+              "label": "Up",
+              "help": "The key that presses Up on the D-pad, in both games."
+            }
+          }
         },
         {
           "key": "bind.keyboard.game.down",
           "label": "Menu down",
           "kind": "key",
           "default": "DOWN ARROW",
-          "help": "Moves down in menus."
+          "help": "Moves down in menus.",
+          "target_overrides": {
+            "layered": {
+              "label": "Down",
+              "help": "The key that presses Down on the D-pad, in both games."
+            }
+          }
         },
         {
           "key": "bind.keyboard.game.left",
           "label": "Menu left",
           "kind": "key",
           "default": "LEFT ARROW",
-          "help": "Moves left in menus."
+          "help": "Moves left in menus.",
+          "target_overrides": {
+            "layered": {
+              "label": "Left",
+              "help": "The key that presses Left on the D-pad, in both games."
+            }
+          }
         },
         {
           "key": "bind.keyboard.game.right",
           "label": "Menu right",
           "kind": "key",
           "default": "RIGHT ARROW",
-          "help": "Moves right in menus."
+          "help": "Moves right in menus.",
+          "target_overrides": {
+            "layered": {
+              "label": "Right",
+              "help": "The key that presses Right on the D-pad, in both games."
+            }
+          }
         },
         {
           "key": "bind.keyboard.game.cross",
           "label": "Menu confirm (Cross)",
           "kind": "key",
           "default": "X",
-          "help": "Confirms in menus."
+          "help": "Confirms in menus.",
+          "target_overrides": {
+            "layered": {
+              "label": "Cross",
+              "help": "The key that presses Cross on the virtual controller, in both games."
+            }
+          }
         },
         {
           "key": "bind.keyboard.game.circle",
           "label": "Menu back (Circle)",
           "kind": "key",
           "default": "C",
-          "help": "Goes back or cancels in menus."
+          "help": "Goes back or cancels in menus.",
+          "target_overrides": {
+            "layered": {
+              "label": "Circle",
+              "help": "The key that presses Circle on the virtual controller, in both games."
+            }
+          }
         },
         {
           "key": "bind.keyboard.game.square",
           "label": "Menu Square",
           "kind": "key",
           "default": "Z",
-          "help": "Presses Square in menus."
+          "help": "Presses Square in menus.",
+          "target_overrides": {
+            "layered": {
+              "label": "Square",
+              "help": "The key that presses Square on the virtual controller, in both games."
+            }
+          }
         },
         {
           "key": "bind.keyboard.game.triangle",
           "label": "Menu Triangle",
           "kind": "key",
           "default": "V",
-          "help": "Presses Triangle in menus."
+          "help": "Presses Triangle in menus.",
+          "target_overrides": {
+            "layered": {
+              "label": "Triangle",
+              "help": "The key that presses Triangle on the virtual controller, in both games."
+            }
+          }
         },
         {
           "key": "bind.keyboard.game.l1",
           "label": "Menu L1",
           "kind": "key",
           "default": "Q",
-          "help": "Presses L1 in menus (switches tabs / rotates AC in Garage)."
+          "help": "Presses L1 in menus (switches tabs / rotates AC in Garage).",
+          "target_overrides": {
+            "layered": {
+              "label": "L1",
+              "help": "The key that presses L1 on the virtual controller, in both games."
+            }
+          }
         },
         {
           "key": "bind.keyboard.game.r1",
           "label": "Menu R1",
           "kind": "key",
           "default": "E",
-          "help": "Presses R1 in menus (switches tabs / rotates AC in Garage)."
+          "help": "Presses R1 in menus (switches tabs / rotates AC in Garage).",
+          "target_overrides": {
+            "layered": {
+              "label": "R1",
+              "help": "The key that presses R1 on the virtual controller, in both games."
+            }
+          }
         },
         {
           "key": "bind.keyboard.game.l2",
           "label": "Menu L2",
           "kind": "key",
           "default": "1",
-          "help": "Presses L2 in menus."
+          "help": "Presses L2 in menus.",
+          "target_overrides": {
+            "layered": {
+              "label": "L2",
+              "help": "The key that presses L2 on the virtual controller, in both games."
+            }
+          }
         },
         {
           "key": "bind.keyboard.game.r2",
           "label": "Menu R2",
           "kind": "key",
           "default": "3",
-          "help": "Presses R2 in menus."
+          "help": "Presses R2 in menus.",
+          "target_overrides": {
+            "layered": {
+              "label": "R2",
+              "help": "The key that presses R2 on the virtual controller, in both games."
+            }
+          }
         },
         {
           "key": "bind.keyboard.game.l3",
           "label": "Menu L3",
           "kind": "key",
           "default": "NONE",
-          "help": "Presses L3 in menus."
+          "help": "Presses L3 in menus.",
+          "target_overrides": {
+            "layered": {
+              "label": "L3",
+              "help": "The key that presses L3 on the virtual controller, in both games."
+            }
+          }
         },
         {
           "key": "bind.keyboard.game.r3",
           "label": "Menu R3",
           "kind": "key",
           "default": "NONE",
-          "help": "Presses R3 in menus."
+          "help": "Presses R3 in menus.",
+          "target_overrides": {
+            "layered": {
+              "label": "R3",
+              "help": "The key that presses R3 on the virtual controller, in both games."
+            }
+          }
         },
         {
           "key": "bind.keyboard.game.start",
           "label": "Menu Start",
           "kind": "key",
           "default": "ENTER",
-          "help": "Presses Start on the title screen and in menus."
+          "help": "Presses Start on the title screen and in menus.",
+          "target_overrides": {
+            "layered": {
+              "label": "Start",
+              "help": "The key that presses Start on the virtual controller, in both games."
+            }
+          }
         },
         {
           "key": "bind.keyboard.game.select",
           "label": "Menu Select",
           "kind": "key",
           "default": "BACKSPACE",
-          "help": "Presses Select in menus."
+          "help": "Presses Select in menus.",
+          "target_overrides": {
+            "layered": {
+              "label": "Select",
+              "help": "The key that presses Select on the virtual controller, in both games."
+            }
+          }
         },
         {
           "key": "bind.keyboard.game.purge_weapon",

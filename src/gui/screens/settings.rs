@@ -55,6 +55,21 @@ fn row_visible(r: &Value, unified: bool, game: Option<&Value>) -> bool {
     !r["games"].as_array().is_some_and(|gs| !game.is_some_and(|g| gs.contains(&g["id"])))
 }
 
+fn row_override<'a>(r: &'a Value, game: Option<&Value>, field: &str) -> &'a str {
+    game.and_then(|g| g["target"].as_str())
+        .and_then(|t| r["target_overrides"].get(t))
+        .and_then(|ov| ov[field].as_str())
+        .unwrap_or_else(|| s(&r[field]))
+}
+
+fn row_label<'a>(r: &'a Value, game: Option<&Value>) -> &'a str {
+    row_override(r, game, "label")
+}
+
+fn row_help<'a>(r: &'a Value, game: Option<&Value>) -> &'a str {
+    row_override(r, game, "help")
+}
+
 fn visible_tabs(app: &NestApp) -> Vec<Value> {
     if app.set_scope == "unified" {
         return vec![json!({ "id": "unified", "title": "UNIFIED" })];
@@ -158,12 +173,13 @@ fn switch_tab(app: &mut NestApp, tab: usize) {
 /// `reset-row`.
 fn reset_row(app: &mut NestApp) {
     let Some(r) = visible_rows(app).get(app.set_row).cloned() else { return };
+    let label = row_label(&r, (app.set_scope != "unified").then(|| app.title_by_id(&app.set_scope)).flatten()).to_string();
     app.sfx(Sfx::Confirm);
     let locked = common::setting_locked(app);
     common::set_setting_value(app, s(&r["key"]), None);
     // When locked, keep set_setting_value's "close the game" toast visible.
     if !locked {
-            app.toast(&format!("Reset {} to default.", s(&r["label"])), false);
+        app.toast(&format!("Reset {label} to default."), false);
     }
 }
 
@@ -292,6 +308,7 @@ fn main_panel(app: &mut NestApp, ui: &mut Ui, rect: Rect, acc: Color32, vtabs: &
     let locked = common::setting_locked(app);
     let vals = common::active_settings_values(app);
     let unified = app.set_scope == "unified";
+    let game = (!unified).then(|| app.title_by_id(&app.set_scope)).flatten().cloned();
 
     // Tab strip (`.stabs`).
     let mut x = inner.left();
@@ -401,7 +418,7 @@ fn main_panel(app: &mut NestApp, ui: &mut Ui, rect: Rect, acc: Color32, vtabs: &
         rp.rect_filled(Rect::from_min_max(Pos2::new(rect.left(), rect.bottom() - 1.0), rect.max), 0.0, rgba(255, 255, 255, 0.08 * o));
         let cy = rect.center().y;
         let lx = rect.left() + 16.0 + if is_sel { 3.0 } else { 0.0 };
-        let lbl = draw::text(&rp, Pos2::new(lx, cy), Align2::LEFT_CENTER, s(&r["label"]), Face::Raj600, 18.0, alpha(if is_sel { Color32::WHITE } else { hex(0xcfe2f6) }, o), 0.06);
+        let lbl = draw::text(&rp, Pos2::new(lx, cy), Align2::LEFT_CENTER, row_label(r, game.as_ref()), Face::Raj600, 18.0, alpha(if is_sel { Color32::WHITE } else { hex(0xcfe2f6) }, o), 0.06);
         let raw = raw_value(&vals, r);
         if vals.get(key).is_some_and(|v| *v != r["default"]) {
             let c = Pos2::new(lbl.right() + 18.0 * 0.06 + 10.0 + 3.5, cy);
@@ -505,9 +522,10 @@ fn side_column(app: &mut NestApp, ui: &mut Ui, rect: Rect, acc: Color32, vtabs: 
     let left = rect.left() + 21.0;
     let right = rect.right() - 21.0;
     let unified = app.set_scope == "unified";
+    let game = (!unified).then(|| app.title_by_id(&app.set_scope)).flatten().cloned();
 
     // Setting inspector.
-    let body = para(&p, cur.map_or("", |r| s(&r["help"])), Face::Raj500, 16.0, 1.45, hex(0xb4c7de), inner_w);
+    let body = para(&p, cur.map_or("", |r| row_help(r, game.as_ref())), Face::Raj500, 16.0, 1.45, hex(0xb4c7de), inner_w);
     let is_path = cur.is_some_and(|r| r["kind"] == "path");
     let h = 17.0 + 15.0 + 10.0 + 25.0 + 8.0 + body.size().y.max(72.0) + if is_path { 48.0 } else { 0.0 } + 12.0 + 124.0 + 17.0;
     let r1 = Rect::from_min_size(rect.min, Vec2::new(rect.width(), h));
@@ -521,7 +539,7 @@ fn side_column(app: &mut NestApp, ui: &mut Ui, rect: Rect, acc: Color32, vtabs: 
     common::panel_h4(&p, left, right, y, "SETTING INSPECTOR", &tab_title);
     y += 25.0;
     if let Some(r) = cur {
-        draw::text(&p, Pos2::new(left, y + 12.5), Align2::LEFT_CENTER, &s(&r["label"]).to_uppercase(), Face::Orb900, 20.0, Color32::WHITE, 0.06);
+        draw::text(&p, Pos2::new(left, y + 12.5), Align2::LEFT_CENTER, &row_label(r, game.as_ref()).to_uppercase(), Face::Orb900, 20.0, Color32::WHITE, 0.06);
     }
     y += 33.0;
     let body_h = body.size().y.max(72.0);
@@ -696,7 +714,7 @@ pub fn capture_binding(app: &mut NestApp, ctx: &egui::Context) {
 
 #[cfg(test)]
 mod tests {
-    use super::{js_code, row_visible};
+    use super::{js_code, row_help, row_label, row_visible};
     use eframe::egui::Key;
     use serde_json::{json, Value};
 
@@ -721,16 +739,74 @@ mod tests {
         assert_eq!(unified_keys, vec!["resolution", "aspect", "master_volume", "audio_mode"]);
 
         // Per-game controls and game-specific bindings appear only in their per-game scopes.
-        let ac2 = json!({ "id": "ac2" });
-        let ac3 = json!({ "id": "ac3" });
+        let ac2 = json!({ "id": "ac2", "target": "ac2" });
+        let aa = json!({ "id": "aa", "target": "ac2aa" });
+        let ac3 = json!({ "id": "ac3", "target": "layered" });
+        let sl = json!({ "id": "sl", "target": "layered" });
         let ctrl_tab = cat["tabs"].as_array().unwrap().iter().find(|t| t["id"] == "controls").unwrap();
         assert!(ctrl_tab["rows"].as_array().unwrap().iter().all(|r| !row_visible(r, true, None)));
         assert!(ctrl_tab["rows"].as_array().unwrap().iter().all(|r| row_visible(r, false, Some(&ac2))));
+        let ac3_ctrl_keys: Vec<&str> = ctrl_tab["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| row_visible(r, false, Some(&ac3)))
+            .map(|r| r["key"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            ac3_ctrl_keys,
+            vec!["controller_layout", "mouse_look", "mouse_sensitivity", "invert_mouse_y", "button_prompts"]
+        );
 
         let kb_tab = cat["tabs"].as_array().unwrap().iter().find(|t| t["id"] == "keyboard").unwrap();
-        let purge = kb_tab["rows"].as_array().unwrap().iter().find(|r| r["key"] == "bind.keyboard.game.purge_weapon").unwrap();
+        let kb_rows = kb_tab["rows"].as_array().unwrap();
+        let purge = kb_rows.iter().find(|r| r["key"] == "bind.keyboard.game.purge_weapon").unwrap();
         assert!(!row_visible(purge, true, None));
         assert!(!row_visible(purge, false, Some(&ac2)));
         assert!(row_visible(purge, false, Some(&ac3)));
+
+        // Layered (AC3 / Silent Line) matches its in-game KEYBOARD tab 1:1 (no AC2 play.* rows).
+        for layered in [&ac3, &sl] {
+            let keys: Vec<&str> = kb_rows
+                .iter()
+                .filter(|r| row_visible(r, false, Some(layered)))
+                .map(|r| r["key"].as_str().unwrap())
+                .collect();
+            assert_eq!(
+                keys,
+                vec![
+                    "bind.keyboard.game.up",
+                    "bind.keyboard.game.down",
+                    "bind.keyboard.game.left",
+                    "bind.keyboard.game.right",
+                    "bind.keyboard.game.cross",
+                    "bind.keyboard.game.circle",
+                    "bind.keyboard.game.square",
+                    "bind.keyboard.game.triangle",
+                    "bind.keyboard.game.l1",
+                    "bind.keyboard.game.r1",
+                    "bind.keyboard.game.l2",
+                    "bind.keyboard.game.r2",
+                    "bind.keyboard.game.l3",
+                    "bind.keyboard.game.r3",
+                    "bind.keyboard.game.start",
+                    "bind.keyboard.game.select",
+                    "bind.keyboard.game.purge_weapon",
+                    "bind.keyboard.game.purge_left_arm",
+                    "bind.keyboard.game.purge_extension",
+                ]
+            );
+        }
+        let game_up = kb_rows.iter().find(|r| r["key"] == "bind.keyboard.game.up").unwrap();
+        let game_cross = kb_rows.iter().find(|r| r["key"] == "bind.keyboard.game.cross").unwrap();
+        assert_eq!(row_label(game_up, Some(&ac3)), "Up");
+        assert_eq!(row_help(game_up, Some(&sl)), "The key that presses Up on the D-pad, in both games.");
+        assert_eq!(row_label(game_cross, Some(&ac3)), "Cross");
+        assert_eq!(row_label(game_up, Some(&ac2)), "Menu up");
+        assert_eq!(row_label(game_cross, Some(&aa)), "Menu confirm (Cross)");
+        assert!(kb_rows
+            .iter()
+            .filter(|r| r["key"].as_str().unwrap().starts_with("bind.keyboard.play."))
+            .all(|r| row_visible(r, false, Some(&ac2)) && row_visible(r, false, Some(&aa))));
     }
 }
