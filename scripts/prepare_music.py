@@ -73,7 +73,7 @@ def prepare_track(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Prepare a 30s faded preview track for NEST.")
-    parser.add_argument("game_id", help="NEST game id (e.g. ac1, pp, moa, ac2, aa, ac3, sl, nx, nb, ff, lr)")
+    parser.add_argument("game_id", help="NEST game id (e.g. ac1, pp, moa, ac2, aa, ac3, sl, nx, nb, ff, lr, ac4, fa, ac5, vd)")
     parser.add_argument("input", help="Source audio file (FLAC, MP3, WAV, OGG, etc.)")
     parser.add_argument("--start", type=float, default=0.0, help="Start offset in seconds (default: 0)")
     parser.add_argument("--duration", type=float, default=30.0, help="Clip length in seconds (default: 30)")

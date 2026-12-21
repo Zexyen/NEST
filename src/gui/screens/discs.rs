@@ -137,11 +137,7 @@ pub fn show(app: &mut NestApp, ui: &mut Ui, stage: &Stage) {
         let mut lx = r.min.x + 11.0;
 
         let plat = s(&t["plat"]);
-        let chip_col = match plat {
-            "PS1" => hex(0xff9b3a),
-            "PS2" => hex(0x5fa8ff),
-            _ => hex(0xd7dee6),
-        };
+        let chip_col = common::plat_color(plat);
         let chip_w = draw::text_width(&gp, plat, Face::Orb700, 11.0, 0.12) + 16.0;
         let chip = Rect::from_min_size(Pos2::new(lx, cy - 9.0), Vec2::new(chip_w, 18.0));
         gp.rect_stroke(chip, 2.0, Stroke::new(1.0, chip_col), StrokeKind::Inside);

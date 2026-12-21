@@ -1,6 +1,7 @@
 //! Unit and integration tests for the NEST Rust backend (no network required).
 
 use crate::api;
+use crate::assets;
 use crate::disc::{self, DiscCheck, FLAG_DIRECTORY, SECTOR_SIZE, SYNC};
 use crate::ini;
 use crate::launcher::NestLauncher;
@@ -661,6 +662,25 @@ fn test_unified_settings_sync_compatibility_and_overrides() {
     );
     assert_eq!(launcher.titles_by_id["ac3"]["launch_title"].as_str(), Some("ac3"));
     assert_eq!(launcher.titles_by_id["sl"]["launch_title"].as_str(), Some("ac3sl"));
+
+    // AC4/FA (LYNX) and AC5/VD (VENIDE) launch separately with distinct install & data dirs
+    assert_ne!(launcher.game_root("ac4"), launcher.game_root("fa"));
+    assert_ne!(launcher.game_data_dir("ac4"), launcher.game_data_dir("fa"));
+    assert_ne!(launcher.game_root("ac5"), launcher.game_root("vd"));
+    assert_ne!(launcher.game_data_dir("ac5"), launcher.game_data_dir("vd"));
+    for (gid, code, repo) in [
+        ("ac4", "LYNX", "Zexyen/Lynx"),
+        ("fa", "LYNX", "Zexyen/Lynx"),
+        ("ac5", "VENIDE", "Zexyen/VENIDE"),
+        ("vd", "VENIDE", "Zexyen/VENIDE"),
+    ] {
+        let t = &launcher.titles_by_id[gid];
+        assert_eq!(t["code"].as_str(), Some(code), "{gid}");
+        assert_eq!(t["plat"].as_str(), Some("PS3"), "{gid}");
+        assert_eq!(t["status"].as_str(), Some("dev"), "{gid}");
+        assert_eq!(t["release"]["github"].as_str(), Some(repo), "{gid}");
+        assert!(t["launch_title"].is_null(), "{gid} should launch separately");
+    }
 }
 
 #[test]
@@ -701,25 +721,54 @@ fn test_api_state_covers_and_music() {
 
     let state = api::dispatch(&launcher, "state", &json!({})).unwrap();
     let titles = state["titles"].as_array().unwrap();
-    assert_eq!(titles.len(), 11);
-    assert_eq!(state["eras"].as_array().unwrap().len(), 4);
+    assert_eq!(titles.len(), 15);
+    assert_eq!(state["eras"].as_array().unwrap().len(), 6);
     assert_eq!(titles.iter().find(|t| t["id"] == "ac2").unwrap()["has_custom_cover"], false);
     assert_eq!(api::dispatch(&launcher, "nope", &json!({})).unwrap_err().status, 404);
 
-    let all = ["ac1", "pp", "moa", "ac2", "aa", "ac3", "sl", "nx", "nb", "ff", "lr"];
+    let bundled_covers = ["ac1", "pp", "moa", "ac2", "aa", "ac3", "sl", "nx", "nb", "ff", "lr"];
+    let ps3_titles = ["ac4", "fa", "ac5", "vd"];
+    let all = ["ac1", "pp", "moa", "ac2", "aa", "ac3", "sl", "nx", "nb", "ff", "lr", "ac4", "fa", "ac5", "vd"];
     for gid in all {
         let entry = titles.iter().find(|t| t["id"] == gid).unwrap();
-        assert!(entry["cover_url"].as_str().is_some(), "{gid}");
         assert!(entry["music_url"].as_str().is_some(), "{gid}");
-        // All 11 embedded preview tracks are Ogg.
+        // All 15 embedded preview tracks are Ogg.
         assert!(api::music_bytes(&launcher, gid).unwrap().starts_with(b"OggS"), "{gid}");
     }
 
-    // Override cover in data_dir/covers wins; the rest are the bundled WebP covers.
+    // Override cover in data_dir/covers wins; the other 10 classic titles use bundled WebP covers.
     assert_eq!(api::cover_bytes(&launcher, "ac2").unwrap(), b"\x89PNG\r\n\x1a\nFAKEPNG");
-    for gid in all.iter().filter(|g| **g != "ac2") {
+    for gid in bundled_covers.iter().filter(|g| **g != "ac2") {
+        let entry = titles.iter().find(|t| t["id"] == *gid).unwrap();
+        assert!(entry["cover_url"].as_str().is_some(), "{gid}");
         let img = api::cover_bytes(&launcher, gid).unwrap();
         assert!(img.starts_with(b"RIFF") && &img[8..12] == b"WEBP", "{gid}");
+    }
+    for gid in ps3_titles {
+        let entry = titles.iter().find(|t| t["id"] == gid).unwrap();
+        assert!(entry["cover_url"].is_null(), "{gid}");
+    }
+
+    // Confirmed codenames carry mission patches; unconfirmed titles do not.
+    for (gid, expected_key) in [
+        ("ac2", "phobos-patch"),
+        ("aa", "deimos-patch"),
+        ("ac3", "layered-patch"),
+        ("sl", "layered-patch"),
+        ("ac4", "lynx-patch"),
+        ("fa", "lynx-patch"),
+        ("ac5", "venide-patch"),
+        ("vd", "venide-patch"),
+    ] {
+        let entry = titles.iter().find(|t| t["id"] == gid).unwrap();
+        let patch = entry["patch"].as_str().expect(gid);
+        let (key, bytes) = assets::bundled_patch(patch).expect(gid);
+        assert_eq!(key, expected_key, "{gid}");
+        assert!(bytes.starts_with(b"\x89PNG"), "{gid}");
+    }
+    for gid in ["ac1", "pp", "moa", "nx", "nb", "ff", "lr"] {
+        let entry = titles.iter().find(|t| t["id"] == gid).unwrap();
+        assert!(entry["patch"].is_null(), "{gid} should not have a mission patch");
     }
 
     // Custom music override takes precedence.

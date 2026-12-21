@@ -36,7 +36,6 @@ pub const ACC: Color32 = hex(0x3fb4ff);
 pub const NAVY: Color32 = hex(0x050d1c);
 pub const ICE: Color32 = hex(0x5fe0ff);
 pub const AMBER: Color32 = hex(0xffd23a);
-pub const MARS: Color32 = hex(0xff6a2f);
 pub const OK: Color32 = hex(0x5cff9d);
 pub const BAD: Color32 = hex(0xff5a6a);
 pub const TXT: Color32 = hex(0xeaf3ff);

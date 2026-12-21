@@ -175,7 +175,9 @@ pub fn readiness_line(t: &Value) -> (&'static str, String) {
     }
     if disc["status"] != "verified" {
         let m = s(&disc["message"]);
-        return ("warn", if m.is_empty() { "Select your PS2 disc image to play.".into() } else { m.into() });
+        let plat = s(&t["plat"]);
+        let plat = if plat.is_empty() { "game" } else { plat };
+        return ("warn", if m.is_empty() { format!("Select your {plat} disc image to play.") } else { m.into() });
     }
     if dl["update_available"] == true {
         return ("ok", format!("Ready · {} ✓ · Update v{} available.", s(&disc["boot"]), s(&dl["latest_version"])));
@@ -435,12 +437,24 @@ pub fn text_field(ui: &mut Ui, rect: Rect, buf: &mut String, hint: &str, id: &st
 
 // ---------------------------------------------------------------- box-art cases
 
+/// Platform badge color shared across Collection and Disc Library.
+pub fn plat_color(plat: &str) -> Color32 {
+    match plat {
+        "PS1" => hex(0xff9b3a),
+        "PS2" => hex(0x5fa8ff),
+        "PSP" => hex(0xd7dee6),
+        "PS3" => hex(0xa87bff),
+        _ => theme::DIM,
+    }
+}
+
 /// `AR`: cover aspect by platform.
 pub fn plat_ar(plat: &str) -> f32 {
     match plat {
         "PS1" => 1.0,
         "PS2" => 300.0 / 424.0,
         "PSP" => 300.0 / 510.0,
+        "PS3" => 300.0 / 348.0,
         _ => 0.7,
     }
 }
@@ -448,55 +462,6 @@ pub fn plat_ar(plat: &str) -> f32 {
 /// `caseHTML` width for height `h`.
 pub fn case_width(plat: &str, h: f32) -> f32 {
     ((h - 10.0) * plat_ar(plat)).round() + if plat == "PS1" { 15.0 } else { 12.0 }
-}
-
-// ---------------------------------------------------------------- emblem
-
-/// The NEST emblem (`emblemSVG`) centered at `c`, `sz` px across. Sizes ≥ 120 also get the
-/// ring lettering, which the title screen draws itself.
-pub fn emblem(p: &Painter, c: Pos2, sz: f32, eras: &Value) {
-    let r = sz / 2.0;
-    let ring = r - 6.0;
-    // Dotted orange ring (`stroke-dasharray="1 5"`).
-    let n = ((2.0 * std::f32::consts::PI * ring) / 6.0).floor().max(8.0) as usize;
-    for i in 0..n {
-        let a = i as f32 / n as f32 * std::f32::consts::TAU;
-        p.circle_filled(c + Vec2::angled(a) * ring, 1.0, hex(0xff8a3a));
-    }
-    p.circle_filled(c, ring - 1.0, hex(0x07090e));
-    let inner = (ring - 34.0 * (sz / 230.0)).max(4.0);
-    // Radial gradient #16345c → #050d1c, approximated with rings.
-    for i in (1..=8).rev() {
-        let t = i as f32 / 8.0;
-        let col = lerp_color(hex(0x16345c), hex(0x050d1c), t);
-        p.circle_filled(c, inner * t, col);
-    }
-    p.circle_stroke(c, inner, Stroke::new(if sz > 100.0 { 2.0 } else { 1.3 }, Color32::WHITE));
-    let es = eras.as_array().map(Vec::as_slice).unwrap_or(&[]);
-    for (i, e) in es.iter().enumerate() {
-        let a = -std::f32::consts::FRAC_PI_2 + i as f32 * std::f32::consts::TAU / es.len().max(1) as f32;
-        let rr = if sz >= 120.0 { ring - 62.0 } else { ring * 0.56 };
-        p.circle_filled(c + Vec2::angled(a) * rr, sz * 0.038, e["acc"].as_str().map(parse_hex).unwrap_or(theme::ACC));
-    }
-    let hexpts: Vec<Pos2> = (0..6)
-        .map(|i| {
-            let a = std::f32::consts::PI / 6.0 + i as f32 * std::f32::consts::PI / 3.0;
-            c + Vec2::angled(a) * sz * 0.14
-        })
-        .collect();
-    p.add(egui::Shape::closed_line(hexpts, Stroke::new(if sz > 100.0 { 3.0 } else { 1.6 }, theme::ACC)));
-    // Tilted orbit ellipse.
-    let (rx, ry) = (ring * 0.68, sz * 0.08);
-    let rot = (-20f32).to_radians();
-    let pts: Vec<Pos2> = (0..64)
-        .map(|i| {
-            let a = i as f32 / 64.0 * std::f32::consts::TAU;
-            let (x, y) = (a.cos() * rx, a.sin() * ry);
-            c + Vec2::new(x * rot.cos() - y * rot.sin(), x * rot.sin() + y * rot.cos())
-        })
-        .collect();
-    p.add(egui::Shape::closed_line(pts, Stroke::new(if sz > 100.0 { 2.5 } else { 1.4 }, theme::ICE)));
-    p.circle_filled(c, sz * 0.055, theme::MARS);
 }
 
 pub fn lerp_color(a: Color32, b: Color32, t: f32) -> Color32 {

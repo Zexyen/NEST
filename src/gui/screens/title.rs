@@ -1,14 +1,13 @@
 //! Title (attract) screen (`#s-title` / `renderTitle`): a tilted wall of scrolling covers
-//! behind the NEST PROGRAM emblem, the era chips and a pulsing PRESS START.
+//! behind the NEST PROGRAM patch and wordmark, the era chips and a pulsing PRESS START.
 
 use super::boot::{css_text, css_width};
-use crate::gui::draw::{bezier, radial};
 use super::common;
-use crate::gui::draw;
+use crate::assets;
+use crate::gui::draw::{self, bezier, radial};
 use crate::gui::theme::{font, hex, parse_hex, rgba, Face};
 use crate::gui::{NestApp, Screen, Stage};
-use eframe::egui::{epaint::Mesh, epaint::TextShape, emath::Rot2, Align2, Color32, Painter, Pos2, Rect, Shape, Ui, Vec2};
-use std::f32::consts::PI;
+use eframe::egui::{epaint::Mesh, emath::Rot2, Align2, Color32, Painter, Pos2, Rect, Shape, Ui, Vec2};
 use std::time::Instant;
 
 #[derive(Default)]
@@ -17,7 +16,9 @@ pub struct State {
     start: Option<Instant>,
 }
 
-const EMBLEM: f32 = 230.0;
+const PATCH_SZ: f32 = 240.0;
+const WORDMARK_W: f32 = 660.0;
+const WORDMARK_H: f32 = WORDMARK_W * (163.0 / 960.0);
 const COLS: usize = 18;
 const COVER_W: f32 = 210.0;
 const COVER_H: f32 = 296.0;
@@ -34,25 +35,31 @@ pub fn show(app: &mut NestApp, ui: &mut Ui, stage: &Stage) {
     radial(&p, stage.rect.center(), w * 0.52, h * 0.6, &[(0.0, rgba(2, 5, 12, 0.94)), (0.45, rgba(2, 5, 12, 0.84)), (1.0, rgba(2, 5, 12, 0.35))]);
     draw::gradient(&p, stage.r(0.0, h - 160.0, w, 160.0), true, &[(0.0, Color32::TRANSPARENT), (0.8, hex(0x02050c))]);
 
-    // The centered column: emblem, h1, era chips, PRESS START.
-    let h1 = draw::galley(&p, "NEST PROGRAM", font(Face::Orb900, 92.0), Color32::WHITE, 0.14, None);
+    // The centered column: launcher patch, wordmark, era chips, PRESS START.
     let chip_h = draw::galley(&p, "X", font(Face::Raj700, 13.0), Color32::WHITE, 0.0, None).size().y + 14.0;
     let press_h = draw::galley(&p, "X", font(Face::Orb900, 20.0), Color32::WHITE, 0.0, None).size().y;
-    let total = EMBLEM + 22.0 + h1.size().y + 34.0 + chip_h + 64.0 + press_h;
+    let total = PATCH_SZ + 22.0 + WORDMARK_H + 30.0 + chip_h + 56.0 + press_h;
     let cx = w / 2.0;
     let mut y = (h - total) / 2.0;
 
-    let ec = stage.at(cx, y + EMBLEM / 2.0);
-    common::emblem(&p, ec, EMBLEM, &app.s["eras"]);
-    ring_text(&p, ec, "NEST PROGRAM", 0.02, Color32::WHITE);
-    ring_text(&p, ec, "ARMORED CORE", 0.52, hex(0xffd23a));
-    y += EMBLEM + 22.0;
+    let patch_r = Rect::from_center_size(stage.at(cx, y + PATCH_SZ / 2.0), Vec2::splat(PATCH_SZ));
+    if let Some(tex) = app.tex.get_static(ui.ctx(), "nest-patch", assets::NEST_PATCH_PNG) {
+        for i in (1..=8).rev() {
+            let k = i as f32 / 8.0;
+            p.circle_filled(patch_r.center() + Vec2::new(0.0, 8.0), PATCH_SZ * 0.46 + 26.0 * k, rgba(0, 0, 0, (1.0 - k) * 0.25));
+        }
+        draw::image_contain(&p, &tex, patch_r, Color32::WHITE);
+    }
+    y += PATCH_SZ + 22.0;
 
-    heading(&p, stage.at(cx - (h1.size().x + 92.0 * 0.14) / 2.0, y), &h1);
-    y += h1.size().y + 34.0;
+    let wm_r = Rect::from_center_size(stage.at(cx, y + WORDMARK_H / 2.0), Vec2::new(WORDMARK_W, WORDMARK_H));
+    if let Some(tex) = app.tex.get_static(ui.ctx(), "nest-wordmark", assets::NEST_WORDMARK_PNG) {
+        draw::image_contain(&p, &tex, wm_r, Color32::WHITE);
+    }
+    y += WORDMARK_H + 30.0;
 
     eras(app, &p, stage.at(cx, y), chip_h);
-    y += chip_h + 64.0;
+    y += chip_h + 56.0;
 
     let ph = (t / 1.6).fract() * 2.0;
     let ease = |x: f32| bezier(0.42, 0.0, 0.58, 1.0, x);
@@ -70,7 +77,7 @@ pub fn show(app: &mut NestApp, ui: &mut Ui, stage: &Stage) {
 
 /// 18 columns of covers on a wall rotated -14°, alternately scrolling up and down.
 fn wall(app: &mut NestApp, ui: &Ui, stage: &Stage, t: f32) {
-    let titles = app.titles().to_vec();
+    let titles: Vec<_> = app.titles().iter().filter(|t| t["cover_url"].is_string()).cloned().collect();
     let n = titles.len();
     if n == 0 {
         return;
@@ -110,44 +117,6 @@ fn cover_uv(img: Vec2, fy: f32) -> Rect {
     Rect::from_min_max(Pos2::new(u0, v0), Pos2::new(u0 + vw, v0 + vh))
 }
 
-/// The emblem lettering on its `textPath`: a circle of radius ring-20 that starts at the
-/// left and runs clockwise over the top; `start` is the SVG startOffset (fraction of it).
-fn ring_text(p: &Painter, c: Pos2, s: &str, start: f32, color: Color32) {
-    let radius = EMBLEM / 2.0 - 6.0 - 20.0;
-    let (size, spacing) = (EMBLEM * 0.065, EMBLEM * 0.02);
-    let mut dist = start * 2.0 * PI * radius;
-    for ch in s.chars() {
-        let g = draw::galley(p, &ch.to_string(), font(Face::Orb900, size), color, 0.0, None);
-        let adv = g.size().x;
-        let base = g.rows.first().and_then(|r| r.row.glyphs.first().map(|gl| r.pos.y + gl.pos.y)).unwrap_or(size);
-        let phi = PI + (dist + adv / 2.0) / radius;
-        let angle = phi + PI / 2.0;
-        let on_path = c + Vec2::angled(phi) * radius;
-        let pos = on_path + Rot2::from_angle(angle) * Vec2::new(-adv / 2.0, -base);
-        p.add(TextShape::new(pos, g, color).with_angle(angle));
-        dist += adv + spacing;
-    }
-}
-
-/// The h1: a white → #9fc9ff vertical text gradient with a blue drop-shadow glow.
-fn heading(p: &Painter, pos: Pos2, g: &std::sync::Arc<eframe::egui::Galley>) {
-    let halo = rgba(63, 180, 255, 0.45 / 16.0);
-    for r in [8.0, 16.0] {
-        for i in 0..8 {
-            p.galley_with_override_text_color(pos + Vec2::angled(i as f32 * PI / 4.0) * r, g.clone(), halo);
-        }
-    }
-    // background-clip:text can't be done directly, so the text is painted in clipped bands.
-    let rect = Rect::from_min_size(pos, g.size());
-    let bands = 16;
-    for b in 0..bands {
-        let (t0, t1) = (b as f32 / bands as f32, (b + 1) as f32 / bands as f32);
-        let mid = ((t0 + t1) / 2.0 - 0.3).max(0.0) / 0.7;
-        let band = Rect::from_x_y_ranges(rect.x_range(), rect.top() + rect.height() * t0..=rect.top() + rect.height() * t1);
-        p.with_clip_rect(band.intersect(p.clip_rect())).galley_with_override_text_color(pos, g.clone(), common::lerp_color(Color32::WHITE, hex(0x9fc9ff), mid));
-    }
-}
-
 fn eras(app: &NestApp, p: &Painter, top_center: Pos2, chip_h: f32) {
     let list = app.s["eras"].as_array().map(Vec::as_slice).unwrap_or(&[]);
     let chips: Vec<(String, Color32, f32)> = list
@@ -169,12 +138,12 @@ fn eras(app: &NestApp, p: &Painter, top_center: Pos2, chip_h: f32) {
     }
 }
 
-/// "11 TITLES / PS1 · PS2 · PSP / 1997–2005", from the catalog.
+/// "15 TITLES / PS1 · PS2 · PSP · PS3 / 1997–2013", from the catalog.
 fn foot_meta(app: &NestApp) -> String {
     let titles = app.titles();
     let years: Vec<i64> = titles.iter().filter_map(|t| t["year"].as_i64()).filter(|y| *y != 0).collect();
     let (Some(lo), Some(hi)) = (years.iter().min(), years.iter().max()) else {
-        return "11 TITLES / PS1 · PS2 · PSP / 1997–2005".into();
+        return "15 TITLES / PS1 · PS2 · PSP · PS3 / 1997–2013".into();
     };
     let mut plats: Vec<&str> = Vec::new();
     for t in titles {

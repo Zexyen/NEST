@@ -31,6 +31,22 @@
       "years": "2004–2005",
       "blurb": "The surface era that follows.",
       "acc": "#f2e14a"
+    },
+    {
+      "key": "lynx",
+      "name": "LYNX",
+      "plat": "PS3",
+      "years": "2006–2008",
+      "blurb": "Flying cities above a poisoned Earth.",
+      "acc": "#a87bff"
+    },
+    {
+      "key": "venide",
+      "name": "VENIDE",
+      "plat": "PS3",
+      "years": "2012–2013",
+      "blurb": "Scavenging a dead city around the Tower.",
+      "acc": "#4d7dff"
     }
   ],
   "titles": [
@@ -212,6 +228,7 @@
       "serial": "SLUS-20435",
       "executable_sha256": "4162d80ce7747b922e83d13e867295274a122b11c791684e512574e8f093914c",
       "alt_executables": ["SLPS_251.01", "SLES_513.52"],
+      "patch": "/img/layered-patch.png",
       "release": {
         "github": "Zexyen/Layered",
         "name": "Layered-PC",
@@ -250,6 +267,7 @@
       "serial": "SLUS-20644",
       "executable_sha256": "50855902c33cf83b018f97650bd1ca5cd32f32fbc8e3f52bfd011ab892b017e4",
       "alt_executables": ["SLPS_251.96", "SLES_519.86"],
+      "patch": "/img/layered-patch.png",
       "release": {
         "github": "Zexyen/Layered",
         "name": "Layered-PC",
@@ -276,7 +294,7 @@
     {
       "id": "nx",
       "era": "sky",
-      "mission": "04",
+      "mission": "03C",
       "code": "OPEN SKY",
       "name": "Nexus",
       "short_name": "Nexus",
@@ -302,7 +320,7 @@
     {
       "id": "nb",
       "era": "sky",
-      "mission": "04B",
+      "mission": "03D",
       "code": "OPEN SKY",
       "name": "Nine Breaker",
       "short_name": "Nine Breaker",
@@ -329,7 +347,7 @@
     {
       "id": "ff",
       "era": "sky",
-      "mission": "04C",
+      "mission": "03E",
       "code": "OPEN SKY",
       "name": "Formula Front",
       "short_name": "Formula Front",
@@ -356,7 +374,7 @@
     {
       "id": "lr",
       "era": "sky",
-      "mission": "04D",
+      "mission": "03F",
       "code": "OPEN SKY",
       "name": "Last Raven",
       "short_name": "Last Raven",
@@ -378,6 +396,150 @@
         "mech": {"type": "biped", "weapon": "bazooka", "back": "pods", "blade": true},
         "seed": 101,
         "titlePos": "bottom"
+      }
+    },
+    {
+      "id": "ac4",
+      "era": "lynx",
+      "mission": "04",
+      "code": "LYNX",
+      "name": "Armored Core 4",
+      "short_name": "Armored Core 4",
+      "plat": "PS3",
+      "year": 2006,
+      "status": "dev",
+      "target": "ac4",
+      "executable": "BLUS-30027",
+      "serial": "BLUS-30027",
+      "alt_executables": ["BLJM-60012", "BLJM-60062", "BLES-00039"],
+      "patch": "/img/lynx-patch.png",
+      "release": {
+        "github": "Zexyen/Lynx",
+        "name": "AC4-PC",
+        "app_name": "Lynx (AC4)",
+        "binaries": {
+          "windows": ["ac4.exe"],
+          "linux": ["ac4", "AC4-PC-linux-x64.AppImage"]
+        }
+      },
+      "blurb": "In the aftermath of the National Dismantlement War, megacorporations rule from above while elite Lynx pilot high-speed Kojima-powered NEXTs across a devastated world.",
+      "briefing": "Following the collapse of nations, six megacorporations govern humanity under the Pax Economica. Piloting a next-generation NEXT powered by unstable Kojima particles, you fight as a Lynx from the Anatolia colony as corporate rivalries escalate into open war.",
+      "cover": {
+        "sub": "4",
+        "bg": ["#0c081a", "#2d1a4d"],
+        "acc": "#a87bff",
+        "scene": "cradle",
+        "mech": {"type": "biped", "weapon": "rifle", "back": "pods"},
+        "seed": 121,
+        "mechY": 0.42
+      }
+    },
+    {
+      "id": "fa",
+      "era": "lynx",
+      "mission": "04B",
+      "code": "LYNX",
+      "name": "Armored Core: For Answer",
+      "short_name": "For Answer",
+      "plat": "PS3",
+      "year": 2008,
+      "status": "dev",
+      "target": "ac4fa",
+      "executable": "BLUS-30187",
+      "serial": "BLUS-30187",
+      "alt_executables": ["BLJM-60066", "BLJM-55005", "BLES-00370"],
+      "patch": "/img/lynx-patch.png",
+      "release": {
+        "github": "Zexyen/Lynx",
+        "name": "AC4FA-PC",
+        "app_name": "Lynx (For Answer)",
+        "binaries": {
+          "windows": ["ac4fa.exe"],
+          "linux": ["ac4fa", "AC4FA-PC-linux-x64.AppImage"]
+        }
+      },
+      "blurb": "With the surface poisoned by Kojima pollution, half of humanity floats aloft on airborne Cradles while League forces and ORCA rebels battle over the planet's final fate.",
+      "briefing": "Decades of Kojima particle warfare have left Earth uninhabitable, driving the wealthy into airborne Cradles sustained by the League of Ruling Companies. Take down colossal Arms Forts at supersonic speeds and choose between three paths that decide humanity's future.",
+      "cover": {
+        "sub": "FOR ANSWER",
+        "bg": ["#0a0718", "#231942"],
+        "acc": "#c29dff",
+        "scene": "cradle",
+        "mech": {"type": "biped", "weapon": "rifle", "back": "cannon"},
+        "seed": 131,
+        "mechY": 0.42
+      }
+    },
+    {
+      "id": "ac5",
+      "era": "venide",
+      "mission": "05",
+      "code": "VENIDE",
+      "name": "Armored Core V",
+      "short_name": "Armored Core V",
+      "plat": "PS3",
+      "year": 2012,
+      "status": "dev",
+      "target": "ac5",
+      "executable": "BLUS-30516",
+      "serial": "BLUS-30516",
+      "alt_executables": ["BLJM-60378", "BLES-01440"],
+      "patch": "/img/venide-patch.png",
+      "release": {
+        "github": "Zexyen/VENIDE",
+        "name": "AC5-PC",
+        "app_name": "VENIDE (ACV)",
+        "binaries": {
+          "windows": ["ac5.exe"],
+          "linux": ["ac5", "AC5-PC-linux-x64.AppImage"]
+        }
+      },
+      "blurb": "In a dust-choked city ruled by the Corporation, resistance fighters deploy compact, tactical Armored Cores equipped with Recon Units and devastating Overed Weapons.",
+      "briefing": "Amidst a sprawling ruined metropolis controlled by Father's authoritarian Corporation, a rebel resistance cell fights back using gritty, wall-jumping ACs built for urban warfare. Master Scan Mode, exploit elemental defenses, and uncover the secrets buried beneath the city.",
+      "cover": {
+        "sub": "V",
+        "bg": ["#060b18", "#16294d"],
+        "acc": "#4d7dff",
+        "scene": "ruins",
+        "mech": {"type": "biped", "weapon": "rifle", "back": "pods"},
+        "seed": 141,
+        "mechY": 0.42
+      }
+    },
+    {
+      "id": "vd",
+      "era": "venide",
+      "mission": "05B",
+      "code": "VENIDE",
+      "name": "Armored Core: Verdict Day",
+      "short_name": "Verdict Day",
+      "plat": "PS3",
+      "year": 2013,
+      "status": "dev",
+      "target": "acvd",
+      "executable": "BLUS-31194",
+      "serial": "BLUS-31194",
+      "alt_executables": ["BLJM-61014", "BLJM-61020", "BLES-01898"],
+      "patch": "/img/venide-patch.png",
+      "release": {
+        "github": "Zexyen/VENIDE",
+        "name": "ACVD-PC",
+        "app_name": "VENIDE (Verdict Day)",
+        "binaries": {
+          "windows": ["acvd.exe"],
+          "linux": ["acvd", "ACVD-PC-linux-x64.AppImage"]
+        }
+      },
+      "blurb": "A century later, three superpower factions wage a perpetual resource war around ancient Towers while lone mercenaries and customizable UNAC squadmates fight for survival.",
+      "briefing": "Long after the fall of the City, Venide, Sirius, and the Evergreen Family clash over mysterious Towers housing lost technology. Deploy alongside programmable autonomous UNACs, face the enigmatic Reaper Squad, and uncover the truth behind the Towers.",
+      "cover": {
+        "sub": "VERDICT DAY",
+        "bg": ["#070b14", "#182848"],
+        "acc": "#6a95ff",
+        "scene": "ruins",
+        "mech": {"type": "biped", "weapon": "bazooka", "back": "cannon"},
+        "seed": 151,
+        "mechY": 0.42
       }
     }
   ]

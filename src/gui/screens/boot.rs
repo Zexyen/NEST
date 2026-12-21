@@ -26,8 +26,8 @@ const LOG_L: [&str; 16] = [
     "0x0040A2F4  MOUNT /CATALOG/PHOBOS_DEIMOS [2]",
     "0x0040A340  MOUNT /CATALOG/DEEP_LAYER [2]",
     "0x0040A392  MOUNT /CATALOG/OPEN_SKY [4]",
-    "0x0040A3D8  CHECK MEMCARD_BRIDGE AC2->AA",
-    "0x0040A420  AUDIO WEBAUDIO_CTX 48000HZ",
+    "0x0040A3D8  MOUNT /CATALOG/LYNX [2]",
+    "0x0040A420  MOUNT /CATALOG/VENIDE [2]",
     "0x0040A474  XFADE CURVE=LINEAR 850MS",
     "0x0040A4C8  INPUT HID.GAMEPAD_POLL 60HZ",
     "0x0040A510  CACHE COVER_ART_PIPELINE OK",
@@ -43,10 +43,10 @@ const LOG_R: [&str; 16] = [
     "AC1_RECOMP ... [SLOT  ]  PS1",
     "AC2_PHOBOS ... [NATIVE]  PS2",
     "AA_DEIMOS .... [NATIVE]  PS2",
-    "AC3_LAYER .... [SLOT  ]  PS2",
+    "AC3_LAYER .... [DEV   ]  PS2",
     "NX_OPENSKY ... [SLOT  ]  PS2",
-    "LR_RAVEN ..... [SLOT  ]  PS2",
-    "FF_FORMULA ... [SLOT  ]  PSP",
+    "AC4_LYNX ..... [DEV   ]  PS3",
+    "AC5_VENIDE ... [DEV   ]  PS3",
     "NET_RELEASE .. [GITHUB]  STANDBY",
     "HUD_VISOR .... [CALIB ]  100%",
     "COM_LINK ..... [ONLINE]  READY",
@@ -179,7 +179,7 @@ pub fn show(app: &mut NestApp, ui: &mut Ui, stage: &Stage) {
     wings(&p, stage, t, tr(120.0, 500.0, ease_out));
     minis(&p, stage, tr(380.0, 400.0, ease_out));
     let titles = app.titles().len();
-    let n = if titles == 0 { 11 } else { titles };
+    let n = if titles == 0 { 15 } else { titles };
     let ts = t.min(tf) / 1000.0;
     scopes(&p, stage, ts, n, tr(380.0, 450.0, ease_out));
     tags(&p, stage, tr(540.0, 250.0, ease_out));

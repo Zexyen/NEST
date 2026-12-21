@@ -57,8 +57,7 @@ pub fn show(app: &mut NestApp, ui: &mut Ui, stage: &Stage) {
 
     background(app, ui, &p, stage, &t);
     box_case(app, ui, &p, stage, &t, acc);
-    if let Some(patch) = t["patch"].as_str() {
-        let (k, bytes) = if patch.contains("deimos") { ("deimos-patch", assets::DEIMOS_PATCH_PNG) } else { ("phobos-patch", assets::PHOBOS_PATCH_PNG) };
+    if let Some((k, bytes)) = t["patch"].as_str().and_then(assets::bundled_patch) {
         if let Some(tex) = app.tex.get_static(ui.ctx(), k, bytes) {
             let r = stage.r(stage.pad_x + 268.0, 495.0 + stage.extra_h * 0.25, 205.0, 205.0);
             soft_circle(&p, r.center() + Vec2::new(0.0, 10.0), r.width() * 0.46, 28.0, rgba(0, 0, 0, 0.85));
@@ -202,8 +201,10 @@ fn run(app: &mut NestApp, a: Act) {
 
 // ---------------------------------------------------------------- background
 
-/// `.bg` (blurred, saturated cover), `.wash` and `.grid`.
+/// `.bg` (blurred, saturated cover or palette fallback), `.wash` and `.grid`.
 fn background(app: &mut NestApp, ui: &Ui, p: &Painter, stage: &Stage, t: &Value) {
+    let (bg0, bg1) = cover_bg_colors(t);
+    draw::gradient(p, stage.rect, true, &[(0.0, bg0), (1.0, bg1)]);
     if let Some(url) = t["cover_url"].as_str() {
         let (l, id) = (Arc::clone(&app.l), s(&t["id"]).to_string());
         let tex = app.tex.get(ui.ctx(), &format!("mis-bg:{url}"), move || blurred(&api::cover_bytes(&l, &id)?));
@@ -223,6 +224,13 @@ fn background(app: &mut NestApp, ui: &Ui, p: &Painter, stage: &Stage, t: &Value)
     for i in 0..=(stage.w / 40.0) as usize {
         p.rect_filled(stage.r(i as f32 * 40.0, 0.0, 1.0, stage.h), 0.0, line);
     }
+}
+
+fn cover_bg_colors(t: &Value) -> (Color32, Color32) {
+    let bg = t["cover"]["bg"].as_array();
+    let c0 = bg.and_then(|a| a.first()).and_then(|v| v.as_str()).map(theme::parse_hex).unwrap_or(hex(0x060b18));
+    let c1 = bg.and_then(|a| a.get(1)).and_then(|v| v.as_str()).map(theme::parse_hex).unwrap_or(hex(0x16243f));
+    (c0, c1)
 }
 
 /// The CSS `filter: blur(30px) saturate(1.6) brightness(.7)` baked into a small PNG that
@@ -309,6 +317,7 @@ fn box_case(app: &mut NestApp, ui: &Ui, p: &Painter, stage: &Stage, t: &Value, a
     let h = match plat {
         "PS1" => 420.0,
         "PS2" => 560.0,
+        "PS3" => 465.0,
         _ => 580.0,
     };
     let w = common::case_width(plat, h);
@@ -327,12 +336,18 @@ fn box_case(app: &mut NestApp, ui: &Ui, p: &Painter, stage: &Stage, t: &Value, a
             vec![(0.0, rgba(220, 235, 255, 0.35)), (0.08, rgba(255, 255, 255, 0.12)), (1.0, rgba(255, 255, 255, 0.08))],
             rgba(255, 255, 255, 0.35),
         ),
+        "PS3" => (
+            [7.0, 22.0, 5.0, 5.0],
+            vec![(0.0, rgba(190, 215, 250, 0.28)), (0.06, hex(0x171c28)), (1.0, hex(0x0c0f17))],
+            rgba(190, 215, 250, 0.36),
+        ),
         _ => ([6.0; 4], vec![(0.0, hex(0x1b1d22)), (1.0, hex(0x0b0c0f))], hex(0x33363f)),
     };
-    let vertical = !matches!(plat, "PS1" | "PS2");
+    let vertical = !matches!(plat, "PS1" | "PS2" | "PS3");
     pr.quad(p, full, None, |u, v| stop_color(&body, if vertical { v } else { u }));
     let cov = Rect::from_min_max(Pos2::new(pad[0], pad[1]), Pos2::new(w - pad[2], h - pad[3]));
-    pr.quad(p, cov, None, |_, _| hex(0x080e1a));
+    let (bg0, bg1) = cover_bg_colors(t);
+    pr.quad(p, cov, None, |_, v| common::lerp_color(bg0, bg1, v));
     if let Some(tex) = common::cover_tex(app, ui.ctx(), t) {
         // `object-fit: cover; object-position: center 30%`
         let [iw, ih] = tex.resolution().map(|v| v as f32);
@@ -341,6 +356,16 @@ fn box_case(app: &mut NestApp, ui: &Ui, p: &Painter, stage: &Stage, t: &Value, a
         let (u0, v0) = ((1.0 - vw) * 0.5, (1.0 - vh) * 0.3);
         let uv = Rect::from_min_size(Pos2::new(u0, v0), Vec2::new(vw, vh));
         pr.quad(p, cov, Some((&tex, uv)), |_, _| Color32::WHITE);
+    } else {
+        // Stylized placeholder cover inside the 3D case when no cover image is bundled/set.
+        pr.quad(p, Rect::from_min_size(cov.min, Vec2::new(cov.width(), 4.0)), None, |_, _| acc);
+        let sub = t["cover"]["sub"].as_str().unwrap_or(s(&t["short_name"])).to_uppercase();
+        let code = s(&t["code"]).to_uppercase();
+        draw::text(p, pr.at(cov.center().x, cov.min.y + 42.0), Align2::CENTER_CENTER, "ARMORED CORE", Face::Raj700, 14.0, alpha(Color32::WHITE, 0.72), 0.35);
+        let sub_g = layout(p, &sub, Face::Orb900, 26.0, Color32::WHITE, 0.08, cov.width() - 48.0, 30.0);
+        let sc = pr.at(cov.center().x, cov.center().y - 16.0);
+        p.galley(Pos2::new(sc.x - sub_g.size().x / 2.0, sc.y - sub_g.size().y / 2.0), sub_g, Color32::WHITE);
+        draw::text(p, pr.at(cov.center().x, cov.max.y - 36.0), Align2::CENTER_CENTER, &format!("{code} · {plat}"), Face::Orb700, 11.0, acc, 0.25);
     }
     let edge: Vec<Pos2> = [(0.5, 0.5), (w - 0.5, 0.5), (w - 0.5, h - 0.5), (0.5, h - 0.5)].iter().map(|&(x, y)| pr.at(x, y)).collect();
     p.add(Shape::closed_line(edge, Stroke::new(1.0, border)));
@@ -739,6 +764,11 @@ fn linked(app: &mut NestApp, ui: &mut Ui, p: &Painter, stage: &Stage, t: &Value,
         let img = Rect::from_min_size(Pos2::new(r.left() + 13.0, r.center().y - 34.0), Vec2::new(48.0, 68.0));
         if let Some(tex) = common::cover_tex(app, ui.ctx(), x) {
             draw::image_cover(p, &tex, img, 0.5, 0.5, Color32::WHITE);
+        } else {
+            let (bg0, bg1) = cover_bg_colors(x);
+            draw::gradient(p, img, true, &[(0.0, bg0), (1.0, bg1)]);
+            p.rect_stroke(img, 0.0, Stroke::new(1.0, alpha(common::acc_of(x), 0.55)), egui::StrokeKind::Inside);
+            draw::text(p, img.center(), Align2::CENTER_CENTER, s(&x["plat"]), Face::Orb700, 10.0, common::acc_of(x), 0.12);
         }
         let tx = img.right() + 12.0;
         let mut ty = r.center().y - text_h(&name) / 2.0;

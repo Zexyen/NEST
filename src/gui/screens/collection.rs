@@ -1,7 +1,7 @@
 //! COLLECTION, the main launcher (`#s-coll`): era-grouped title list on the left, hero art
 //! in the middle, and the selected title's info column and actions on the right.
 
-use crate::api;
+use crate::{api, assets};
 use crate::gui::audio::Sfx;
 use crate::gui::chrome::{self, Hint};
 use crate::gui::draw::{self, bezier, Btn, PromptMode};
@@ -45,6 +45,10 @@ pub struct State {
     sel_since: Option<Instant>,
     /// Focused button in the right-hand Launch & Mission Briefing area (`None` = title list).
     pub action_focus: Option<ActionFocus>,
+    /// Vertical scroll offset for the era-grouped title list when it exceeds the viewport.
+    scroll: f32,
+    /// Last `sel_idx` that was auto-scrolled into view.
+    scrolled_sel: Option<usize>,
     /// Outlined-text textures (`-webkit-text-stroke`) by face/size/scale/text.
     outlines: HashMap<String, (TextureHandle, Vec2)>,
 }
@@ -293,27 +297,49 @@ fn track_selection(app: &mut NestApp, t: &Value, now: Instant) {
 // ---------------------------------------------------------------- background & hero
 
 /// `.bg`: the cover, blurred, saturated and darkened, filling the stage (80px overscan, 1.1x).
+/// Titles without bundled cover art fall back cleanly to their `cover.bg` palette gradient.
 fn backdrop(app: &mut NestApp, ctx: &Context, p: &Painter, stage: &Stage, t: &Value, now: Instant) {
-    let key = format!("coll-bg:{}", s(&t["cover_url"]));
-    let (l, id) = (Arc::clone(&app.l), s(&t["id"]).to_string());
-    let tex = app.tex.get(ctx, &key, move || blurred_cover(&api::cover_bytes(&l, &id)?));
+    let url = s(&t["cover_url"]);
+    let tex = if url.is_empty() {
+        None
+    } else {
+        let key = format!("coll-bg:{url}");
+        let (l, id) = (Arc::clone(&app.l), s(&t["id"]).to_string());
+        app.tex.get(ctx, &key, move || blurred_cover(&api::cover_bytes(&l, &id)?))
+    };
     let st = &mut app.st.coll;
-    if let Some(tex) = tex.filter(|t| st.shown_bg.as_ref().map(|s| s.id()) != Some(t.id())) {
+    if url.is_empty() {
+        if st.shown_bg.is_some() {
+            st.prev_bg = st.shown_bg.take();
+            st.bg_since = Some(now);
+        }
+    } else if let Some(tex) = tex.filter(|t| st.shown_bg.as_ref().map(|s| s.id()) != Some(t.id())) {
         st.prev_bg = st.shown_bg.replace(tex);
         st.bg_since = Some(now);
     }
+    let (bg0, bg1) = cover_bg_colors(t);
+    draw::gradient(p, stage.rect, true, &[(0.0, bg0), (1.0, bg1)]);
+
     let rect = stage.rect.expand(80.0);
     let rect = Rect::from_center_size(rect.center(), rect.size() * 1.1);
     let k = st.bg_since.map_or(1.0, |at| ease(now.duration_since(at).as_secs_f32() / 0.35));
     if let Some(prev) = st.prev_bg.as_ref().filter(|_| k < 1.0) {
-        draw::image_cover(p, prev, rect, 0.5, 0.5, Color32::WHITE);
+        let tint = if st.shown_bg.is_none() { Color32::WHITE.gamma_multiply(1.0 - k) } else { Color32::WHITE };
+        draw::image_cover(p, prev, rect, 0.5, 0.5, tint);
     }
     if let Some(cur) = &st.shown_bg {
-        draw::image_cover(p, cur, rect, 0.5, 0.5, Color32::WHITE.gamma_multiply(if st.prev_bg.is_some() { k } else { 1.0 }));
+        draw::image_cover(p, cur, rect, 0.5, 0.5, Color32::WHITE.gamma_multiply(k));
     }
     if k < 1.0 {
         ctx.request_repaint();
     }
+}
+
+fn cover_bg_colors(t: &Value) -> (Color32, Color32) {
+    let bg = t["cover"]["bg"].as_array();
+    let c0 = bg.and_then(|a| a.first()).and_then(|v| v.as_str()).map(parse_hex).unwrap_or(hex(0x060b18));
+    let c1 = bg.and_then(|a| a.get(1)).and_then(|v| v.as_str()).map(parse_hex).unwrap_or(hex(0x16243f));
+    (c0, c1)
 }
 
 /// CSS `filter: blur(46px) saturate(1.5) brightness(.55)`, baked into a small PNG that the GPU
@@ -348,7 +374,8 @@ fn hero(app: &mut NestApp, ctx: &Context, p: &Painter, stage: &Stage, t: &Value,
     let mask_x = [(0.0, 1.0), (0.58, 1.0), (0.78, 0.48), (1.0, 0.0)];
     let mask_y = [(0.0, 0.15), (0.12, 1.0), (0.86, 1.0), (1.0, 0.25)];
     let tex = common::cover_tex(app, ctx, t);
-    if tex.is_none() {
+    let has_cover_url = !s(&t["cover_url"]).is_empty();
+    if tex.is_none() && has_cover_url {
         app.st.coll.hero_since = None;
     }
     if let Some(tex) = tex {
@@ -372,6 +399,32 @@ fn hero(app: &mut NestApp, ctx: &Context, p: &Painter, stage: &Stage, t: &Value,
         let mut mesh = Mesh::with_texture(tex.id());
         grid(&mut mesh, rect, &mask_x, &mask_y, Color32::WHITE.gamma_multiply(e), Some(&uv));
         p.add(Shape::mesh(mesh));
+    } else if !has_cover_url {
+        // Stylized palette + mission patch backdrop for titles without bundled cover art yet.
+        let since = app.st.coll.hero_since.get_or_insert(now);
+        let k = (now.duration_since(*since).as_secs_f32() / 0.6).min(1.0);
+        if k < 1.0 {
+            ctx.request_repaint();
+        }
+        let e = bezier(0.2, 0.8, 0.2, 1.0, k);
+        let (_, bg1) = cover_bg_colors(t);
+        let mut mesh = Mesh::default();
+        grid(&mut mesh, rect, &mask_x, &mask_y, alpha(bg1, 0.85 * e), None);
+        grid(&mut mesh, rect, &mask_x, &[(0.0, 0.0), (0.5, 0.22), (1.0, 0.0)], alpha(acc, e), None);
+        p.add(Shape::mesh(mesh));
+        if let Some((pk, bytes)) = t["patch"].as_str().and_then(assets::bundled_patch) {
+            if let Some(ptex) = app.tex.get_static(ctx, pk, bytes) {
+                let shift = 18.0 * (1.0 - e);
+                let sz = (rect.width() * 0.44).clamp(220.0, 320.0);
+                let center = Pos2::new(rect.min.x + rect.width() * 0.36 + shift, rect.center().y - 10.0);
+                let pr = Rect::from_center_size(center, Vec2::splat(sz));
+                for i in (1..=6).rev() {
+                    let r = i as f32 / 6.0;
+                    p.circle_filled(center, sz * 0.38 + 44.0 * r, alpha(acc, (1.0 - r) * 0.10 * e));
+                }
+                draw::image_contain(p, &ptex, pr, Color32::WHITE.gamma_multiply(0.92 * e));
+            }
+        }
     }
     // `.scan`: 1px dark line every 3px, under the same masks.
     let mut mesh = Mesh::default();
@@ -485,42 +538,103 @@ fn outline_text(app: &mut NestApp, ctx: &Context, p: &Painter, pos: Pos2, anchor
 
 // ---------------------------------------------------------------- title list
 
-/// `.list`: era headers and one row per title. Hovering a row selects it, like the old
-/// pointermove handler.
-// shortcut: no scrolling; the catalog's 11 titles need ~555px of the list's 738px minimum. Add a scroll offset if the catalog outgrows it.
+/// `.list`: scrollable era headers and one row per title. Hovering a row selects it.
 fn list(app: &mut NestApp, ui: &mut Ui, p: &Painter, stage: &Stage, acc: Color32, now: Instant) {
     let left = stage.rect.min.x + stage.pad_x;
     let width = stage.list_w - 16.0;
-    let mut y = stage.rect.min.y + 96.0;
+    let view_top = stage.rect.min.y + 86.0;
+    let view_bottom = stage.rect.min.y + stage.h - 60.0;
+    let view = Rect::from_min_max(Pos2::new(left - 6.0, view_top), Pos2::new(left + width + 18.0, view_bottom));
     let eras = app.s["eras"].as_array().cloned().unwrap_or_default();
     let titles = app.titles().to_vec();
+    let eh = 12.0 * RAJ_LH;
+    let row_h = 37.0;
+
+    struct EraLayout {
+        ei: usize,
+        y: f32,
+        rows: Vec<(usize, f32)>,
+    }
+
+    // Precompute vertical positions so we can compute max scroll and keep `sel_idx` in view.
+    let mut era_layouts: Vec<EraLayout> = Vec::with_capacity(eras.len());
+    let mut cy = 4.0f32;
+    let mut sel_bounds: Option<(f32, f32)> = None;
+    for (ei, e) in eras.iter().enumerate() {
+        cy += if ei == 0 { 0.0 } else { 10.0 };
+        let era_y = cy;
+        cy += eh + 3.0;
+        let mut rows = Vec::new();
+        for (i, _) in titles.iter().enumerate().filter(|(_, x)| x["era"] == e["key"]) {
+            let row_y = cy;
+            if i == app.sel_idx {
+                let top = if rows.is_empty() { era_y - 4.0 } else { row_y - 6.0 };
+                sel_bounds = Some((top.max(0.0), row_y + row_h + 6.0));
+            }
+            rows.push((i, row_y));
+            cy += row_h;
+        }
+        era_layouts.push(EraLayout { ei, y: era_y, rows });
+    }
+    let total_h = cy + 4.0;
+    let max_scroll = (total_h - view.height()).max(0.0);
+
+    if app.st.coll.scrolled_sel != Some(app.sel_idx) {
+        if let Some((top, bottom)) = sel_bounds {
+            if top < app.st.coll.scroll {
+                app.st.coll.scroll = top;
+            } else if bottom > app.st.coll.scroll + view.height() {
+                app.st.coll.scroll = bottom - view.height();
+            }
+        }
+        app.st.coll.scrolled_sel = Some(app.sel_idx);
+    }
+
+    let can_hover = !app.disc_modal && !super::boot::active(app);
+    if max_scroll > 0.0 && can_hover {
+        let hovered = ui.input(|i| i.pointer.hover_pos().is_some_and(|pos| view.contains(pos)));
+        if hovered {
+            let wheel = ui.input(|i| i.smooth_scroll_delta.y);
+            if wheel.abs() > 0.0 {
+                app.st.coll.scroll -= wheel;
+            }
+        }
+    }
+    app.st.coll.scroll = app.st.coll.scroll.clamp(0.0, max_scroll);
+    let scroll = app.st.coll.scroll;
+
     let slide = app.st.coll.sel_since.map_or(1.0, |at| ease(now.duration_since(at).as_secs_f32() / 0.2));
     if slide < 1.0 {
         ui.ctx().request_repaint();
     }
     let moved = ui.input(|i| i.pointer.delta() != Vec2::ZERO);
-    let can_hover = !app.disc_modal && !super::boot::active(app);
+    let lp = p.with_clip_rect(view.intersect(p.clip_rect()));
     let mut picked = None;
-    for (ei, e) in eras.iter().enumerate() {
-        // `.era`: name in the era color, then platform and years, then a fading rule.
-        let eh = 12.0 * RAJ_LH;
-        y += if ei == 0 { 2.0 } else { 12.0 };
-        let cy = y + eh / 2.0;
-        let ea = e["acc"].as_str().map(parse_hex).unwrap_or(acc);
-        let name = draw::text(p, Pos2::new(left, cy), Align2::LEFT_CENTER, s(&e["name"]), Face::Raj700, 12.0, ea, 0.3);
-        // `.era` is a flex row with a 10px gap, so the name and the rest sit 10px apart.
-        let rest = format!("{} · {}", s(&e["plat"]), s(&e["years"]));
-        let rest = draw::text(p, Pos2::new(name.max.x + 3.6 + 10.0, cy), Align2::LEFT_CENTER, &rest, Face::Raj700, 12.0, hex(0x7f93b0), 0.3);
-        let rule = Rect::from_min_max(Pos2::new(rest.max.x + 3.6 + 10.0, cy.round()), Pos2::new(left + width, cy.round() + 1.0));
-        if rule.width() > 0.0 {
-            draw::gradient(p, rule, false, &[(0.0, hex(0x2a3a55)), (1.0, Color32::TRANSPARENT)]);
-        }
-        y += eh + 4.0;
 
-        for (i, x) in titles.iter().enumerate().filter(|(_, x)| x["era"] == e["key"]) {
+    for EraLayout { ei, y: era_y, rows } in era_layouts {
+        let e = &eras[ei];
+        let y = view_top + era_y - scroll;
+        if y + eh >= view_top - 4.0 && y <= view_bottom + 4.0 {
+            let mid = y + eh / 2.0;
+            let ea = e["acc"].as_str().map(parse_hex).unwrap_or(acc);
+            let name = draw::text(&lp, Pos2::new(left, mid), Align2::LEFT_CENTER, s(&e["name"]), Face::Raj700, 12.0, ea, 0.3);
+            let rest = format!("{} · {}", s(&e["plat"]), s(&e["years"]));
+            let rest = draw::text(&lp, Pos2::new(name.max.x + 3.6 + 10.0, mid), Align2::LEFT_CENTER, &rest, Face::Raj700, 12.0, hex(0x7f93b0), 0.3);
+            let rule = Rect::from_min_max(Pos2::new(rest.max.x + 3.6 + 10.0, mid.round()), Pos2::new(left + width, mid.round() + 1.0));
+            if rule.width() > 0.0 {
+                draw::gradient(&lp, rule, false, &[(0.0, hex(0x2a3a55)), (1.0, Color32::TRANSPARENT)]);
+            }
+        }
+
+        for (i, row_y) in rows {
+            let x = &titles[i];
             let sel = i == app.sel_idx;
-            let row = Rect::from_min_size(Pos2::new(left, y), Vec2::new(width, 40.0));
-            let r = common::hit(ui, row, ("coll-row", i));
+            let row = Rect::from_min_size(Pos2::new(left, view_top + row_y - scroll), Vec2::new(width, row_h));
+            let hit_r = row.intersect(view);
+            if hit_r.height() <= 1.0 {
+                continue;
+            }
+            let r = common::hit(ui, hit_r, ("coll-row", i));
             if r.clicked() || (moved && can_hover && r.hovered()) {
                 picked = Some(i);
             }
@@ -532,10 +646,18 @@ fn list(app: &mut NestApp, ui: &mut Ui, p: &Painter, stage: &Stage, acc: Color32
                 } else {
                     0.0
                 };
-            draw_row(p, row.translate(Vec2::new(shift, 0.0)), x, sel, r.hovered(), acc);
-            y += 40.0;
+            draw_row(&lp, row.translate(Vec2::new(shift, 0.0)), x, sel, r.hovered(), acc);
         }
     }
+
+    if max_scroll > 0.0 {
+        let track = Rect::from_min_max(Pos2::new(left + width + 13.0, view_top + 6.0), Pos2::new(left + width + 16.0, view_bottom - 6.0));
+        p.rect_filled(track, 1.5, rgba(255, 255, 255, 0.08));
+        let thumb_h = (view.height() / total_h * track.height()).clamp(28.0, track.height());
+        let thumb_y = track.top() + (scroll / max_scroll) * (track.height() - thumb_h);
+        p.rect_filled(Rect::from_min_size(Pos2::new(track.left(), thumb_y), Vec2::new(track.width(), thumb_h)), 1.5, alpha(acc, 0.55));
+    }
+
     if let Some(i) = picked.filter(|&i| i != app.sel_idx) {
         app.input.kind = InputKind::Keyboard;
         app.sel_idx = i;
@@ -547,7 +669,7 @@ fn list(app: &mut NestApp, ui: &mut Ui, p: &Painter, stage: &Stage, acc: Color32
 fn draw_row(p: &Painter, row: Rect, x: &Value, sel: bool, hovered: bool, acc: Color32) {
     let cy = row.center().y;
     if sel {
-        p.rect_filled(Rect::from_min_max(Pos2::new(row.min.x, row.min.y + 5.0), Pos2::new(row.min.x + 3.0, row.max.y - 5.0)), 0.0, acc);
+        p.rect_filled(Rect::from_min_max(Pos2::new(row.min.x, row.min.y + 4.0), Pos2::new(row.min.x + 3.0, row.max.y - 4.0)), 0.0, acc);
         // `:after`: an 8px box with top+right borders rotated 45deg, i.e. a chevron.
         let c = Pos2::new(row.max.x - 4.0 - 4.0, cy);
         let d = 8.0 * std::f32::consts::FRAC_1_SQRT_2 - 1.0;
@@ -573,7 +695,7 @@ fn draw_row(p: &Painter, row: Rect, x: &Value, sel: bool, hovered: bool, acc: Co
     draw::text(p, Pos2::new(right - 8.0 - 12.0, cy), Align2::RIGHT_CENTER, &year, Face::Raj600, 14.0, hex(0x6d84a3), 0.1);
     let plat = s(&x["plat"]);
     let chip_w = chip_width(p, plat);
-    chip(p, Pos2::new(right - 8.0 - 12.0 - 36.0 - 12.0 - chip_w, cy), plat, plat_color(plat));
+    chip(p, Pos2::new(right - 8.0 - 12.0 - 36.0 - 12.0 - chip_w, cy), plat, common::plat_color(plat));
 
     let name_left = row.min.x + 12.0 + 44.0 + 12.0;
     let avail = right - 8.0 - 12.0 - 36.0 - 12.0 - chip_w - 12.0 - name_left;
@@ -585,7 +707,7 @@ fn draw_row(p: &Painter, row: Rect, x: &Value, sel: bool, hovered: bool, acc: Co
     } else {
         hex(0xc8d6e8)
     };
-    draw::text(p, Pos2::new(name_left, cy), Align2::LEFT_CENTER, &ellipsize(p, name, Face::Raj700, 21.0, 0.04, avail), Face::Raj700, 21.0, n_col, 0.04);
+    draw::text(p, Pos2::new(name_left, cy), Align2::LEFT_CENTER, &ellipsize(p, name, Face::Raj700, 20.0, 0.04, avail), Face::Raj700, 20.0, n_col, 0.04);
 }
 
 /// `text-overflow: ellipsis`.
@@ -607,15 +729,6 @@ fn glow_dot(p: &Painter, c: Pos2, r: f32, color: Color32, blur: f32) {
         p.circle_filled(c, r + blur * k * 0.6, alpha(color, 0.16 * (1.0 - k) + 0.04));
     }
     p.circle_filled(c, r, color);
-}
-
-fn plat_color(plat: &str) -> Color32 {
-    match plat {
-        "PS1" => hex(0xff9b3a),
-        "PS2" => hex(0x5fa8ff),
-        "PSP" => hex(0xd7dee6),
-        _ => crate::gui::theme::DIM,
-    }
 }
 
 /// `.chip` width: Orbitron 700 11px, .12em spacing, 7px side padding, 1px border.
@@ -654,7 +767,7 @@ fn info(app: &mut NestApp, ui: &mut Ui, p: &Painter, stage: &Stage, t: &Value, a
     let cy = y + 9.0;
     let mut x = left;
     let plat = s(&t["plat"]);
-    x += chip(p, Pos2::new(x, cy), plat, plat_color(plat)) + 10.0;
+    x += chip(p, Pos2::new(x, cy), plat, common::plat_color(plat)) + 10.0;
     x += chip(p, Pos2::new(x, cy), &t["year"].to_string(), hex(0x8fa3bd)) + 10.0;
     let (label, col) = status_badge(t);
     let dot = Pos2::new(x + 4.0, cy);
