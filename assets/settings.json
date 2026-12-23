@@ -262,7 +262,12 @@
           "values": ["classic", "classic_analog", "modern"],
           "labels": ["Classic", "Classic + Analog", "Modern"],
           "default": "classic",
-          "help": "Classic uses original PS2 buttons; Classic + Analog adds dual-stick movement/look; Modern is an AC6-style twin-stick preset."
+          "help": "Classic uses original PS2 buttons; Classic + Analog adds dual-stick movement/look; Modern is an AC6-style twin-stick preset.",
+          "target_overrides": {
+            "layered": {
+              "help": "Classic uses original PS2 buttons; Classic + Analog adds dual-stick movement/look; Modern is an AC6-style twin-stick preset, with L1 + D-pad purging parts."
+            }
+          }
         },
         {
           "key": "invert_look_y",
@@ -271,7 +276,6 @@
           "values": ["off", "on"],
           "labels": ["Off", "On"],
           "default": "off",
-          "games": ["ac2", "aa"],
           "help": "With analog/Modern controller layouts, pushing the right stick up looks down."
         },
         {

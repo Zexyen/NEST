@@ -755,7 +755,7 @@ mod tests {
             .collect();
         assert_eq!(
             ac3_ctrl_keys,
-            vec!["controller_layout", "mouse_look", "mouse_sensitivity", "invert_mouse_y", "button_prompts"]
+            vec!["controller_layout", "invert_look_y", "mouse_look", "mouse_sensitivity", "invert_mouse_y", "button_prompts"]
         );
 
         let kb_tab = cat["tabs"].as_array().unwrap().iter().find(|t| t["id"] == "keyboard").unwrap();

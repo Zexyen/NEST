@@ -754,11 +754,11 @@ fn test_unified_settings_sync_compatibility_and_overrides() {
     assert_eq!(launcher.titles_by_id["sl"]["status"].as_str(), Some("playable"));
     assert_eq!(
         launcher.titles_by_id["ac3"]["supported_controller_layouts"],
-        json!(["classic"])
+        json!(["classic", "classic_analog", "modern"])
     );
     assert_eq!(
         launcher.titles_by_id["sl"]["supported_controller_layouts"],
-        json!(["classic"])
+        json!(["classic", "classic_analog", "modern"])
     );
     assert_eq!(
         launcher.titles_by_id["ac3"]["supported_audio_modes"],
@@ -1010,13 +1010,6 @@ fn test_layered_shared_install_settings_and_launch() {
             .status,
         400
     );
-    assert_eq!(
-        launcher
-            .set_game_setting(&json!({ "game": "ac3", "key": "controller_layout", "value": "modern" }))
-            .unwrap_err()
-            .status,
-        400
-    );
     let vals = ini::read_settings(&launcher.game_settings_path("ac3"));
     assert_eq!(vals.get("audio_mode").map(String::as_str), Some("stereo"));
     assert!(!vals.contains_key("controller_layout"));
@@ -1043,12 +1036,28 @@ fn test_layered_shared_install_settings_and_launch() {
         400
     );
 
-    // AC2/AA-only gameplay bindings and analog invert_look_y are rejected for Layered; Layered's game.* keys work
-    for unsupported_key in ["bind.keyboard.play.up", "bind.keyboard.play.r1", "invert_look_y"] {
-        let val = if unsupported_key == "invert_look_y" { "on" } else { "I" };
+    // The controller layouts and Invert look Y, shared by Layered's two games
+    for (game, key, value) in [
+        ("ac3", "controller_layout", "classic_analog"),
+        ("sl", "controller_layout", "modern"),
+        ("ac3", "invert_look_y", "on"),
+    ] {
+        launcher
+            .set_game_setting(&json!({ "game": game, "key": key, "value": value }))
+            .unwrap();
+        for id in ["ac3", "sl"] {
+            assert_eq!(
+                ini::read_settings(&launcher.game_settings_path(id)).get(key).map(String::as_str),
+                Some(value)
+            );
+        }
+    }
+
+    // AC2/AA-only gameplay bindings are rejected for Layered; Layered's game.* keys work
+    for unsupported_key in ["bind.keyboard.play.up", "bind.keyboard.play.r1"] {
         assert_eq!(
             launcher
-                .set_game_setting(&json!({ "game": "ac3", "key": unsupported_key, "value": val }))
+                .set_game_setting(&json!({ "game": "ac3", "key": unsupported_key, "value": "I" }))
                 .unwrap_err()
                 .status,
             400,
@@ -1056,7 +1065,7 @@ fn test_layered_shared_install_settings_and_launch() {
         );
         assert_eq!(
             launcher
-                .set_game_setting(&json!({ "game": "sl", "key": unsupported_key, "value": val }))
+                .set_game_setting(&json!({ "game": "sl", "key": unsupported_key, "value": "I" }))
                 .unwrap_err()
                 .status,
             400,
