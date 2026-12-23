@@ -1,14 +1,14 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/nest-launcher-lockup-horizontal.svg">
-    <source media="(prefers-color-scheme: light)" srcset="docs/brand/nest-launcher-lockup-horizontal-light.svg">
-    <img src="docs/brand/nest-launcher-lockup-horizontal.svg" alt="NEST — Armored Core Launcher" width="520">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo/nest-logo-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/brand/logo/nest-logo-light.svg">
+    <img src="docs/brand/logo/nest-logo-dark.svg" alt="NEST — Armored Core Launcher" width="400">
   </picture>
 </p>
 
 # NEST — Nest Program
 
-Launcher for the PlayStation 1, PlayStation 2, PlayStation Portable, and PlayStation 3 *Armored Core* static recompilation projects. Built as a single self-contained native **Rust** binary with its own window (egui), with fonts, mission patches, bundled covers, and preview music embedded directly in the executable. No browser or other runtime is needed.
+Launcher for the PlayStation 1, PlayStation 2, PlayStation Portable, and PlayStation 3 *Armored Core* static recompilation projects. Built as a single self-contained native **Rust** binary with its own window (egui), with fonts, project icons, bundled covers, and preview music embedded directly in the executable. No browser or other runtime is needed.
 
 ![NEST collection screen](docs/screenshots/collection.webp)
 
@@ -28,15 +28,15 @@ Launcher for the PlayStation 1, PlayStation 2, PlayStation Portable, and PlaySta
 
 ## Recomp Family
 
-| Patch | Project | Titles | Platform | Repository |
+| Icon | Project | Titles | Platform | Repository |
 | :---: | --- | --- | :---: | --- |
-| <img src="assets/ui/img/phobos-patch.png" alt="Phobos patch" width="64"> | **Phobos** | Armored Core 2 | PS2 | `Zexyen/Phobos` |
-| <img src="assets/ui/img/deimos-patch.png" alt="Deimos patch" width="64"> | **Deimos** | Armored Core 2: Another Age | PS2 | `Zexyen/Deimos` |
-| <img src="assets/ui/img/layered-patch.png" alt="Layered patch" width="64"> | **Layered** | Armored Core 3 & Silent Line | PS2 | `Zexyen/Layered` |
-| <img src="assets/ui/img/lynx-patch.png" alt="Lynx patch" width="64"> | **Lynx** | Armored Core 4 & For Answer | PS3 | `Zexyen/Lynx` |
-| <img src="assets/ui/img/venide-patch.png" alt="VENIDE patch" width="64"> | **VENIDE** | Armored Core V & Verdict Day | PS3 | `Zexyen/VENIDE` |
+| <img src="assets/ui/img/phobos-icon.png" alt="Phobos icon" width="64"> | **Phobos** | Armored Core 2 | PS2 | `Zexyen/Phobos` |
+| <img src="assets/ui/img/deimos-icon.png" alt="Deimos icon" width="64"> | **Deimos** | Armored Core 2: Another Age | PS2 | `Zexyen/Deimos` |
+| <img src="assets/ui/img/layered-icon.png" alt="Layered icon" width="64"> | **Layered** | Armored Core 3 & Silent Line | PS2 | `Zexyen/Layered` |
+| <img src="assets/ui/img/lynx-icon.png" alt="Lynx icon" width="64"> | **Lynx** | Armored Core 4 & For Answer | PS3 | `Zexyen/Lynx` |
+| <img src="assets/ui/img/venide-icon.png" alt="VENIDE icon" width="64"> | **VENIDE** | Armored Core V & Verdict Day | PS3 | `Zexyen/VENIDE` |
 
-Project logomarks (patch, wordmark, horizontal & stacked lockups, and launcher icons) live in [`docs/brand/`](docs/brand/).
+NEST's own logo and app icon live in [`docs/brand/`](docs/brand/).
 
 ## What it does
 

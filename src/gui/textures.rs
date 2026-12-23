@@ -1,6 +1,6 @@
-//! Image textures (covers, patches, icon) decoded off the UI thread and cached by key.
+//! Image textures (covers, project icons, logo) decoded off the UI thread and cached by key.
 
-use eframe::egui::{self, ColorImage, TextureHandle, TextureOptions};
+use eframe::egui::{self, ColorImage, TextureFilter, TextureHandle, TextureOptions};
 use std::collections::HashMap;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::thread;
@@ -66,7 +66,8 @@ impl Textures {
             return Some(t.clone());
         }
         let img = decode(bytes)?;
-        let t = ctx.load_texture(key, img, TextureOptions::LINEAR);
+        // Mipmaps keep the logo clean when it is drawn far below its native size.
+        let t = ctx.load_texture(key, img, TextureOptions::LINEAR.with_mipmap_mode(Some(TextureFilter::Linear)));
         self.slots.insert(key.to_string(), Slot::Ready(t.clone()));
         Some(t)
     }

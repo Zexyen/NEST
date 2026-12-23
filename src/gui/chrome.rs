@@ -119,20 +119,14 @@ pub fn topbar(app: &mut NestApp, ui: &mut Ui, stage: &Stage, acc: Color32) {
     let active = active_item(app);
     let mut clicked = None;
 
-    // Brand: icon mark + wordmark.
+    // Brand: the logo, dimmed until hovered or focused.
     let mut x = stage.rect.min.x + stage.pad_x;
-    let word_w = draw::text_width(&p, "NEST PROGRAM", Face::Orb900, 17.0, 0.2);
-    let brand = Rect::from_min_size(Pos2::new(x, cy - 23.0), Vec2::new(46.0 + 14.0 + word_w, 46.0));
+    let brand = Rect::from_min_size(Pos2::new(x, cy - 18.0), Vec2::new(110.0, 36.0));
     let r = common::hit(ui, brand, "top-brand");
-    if let Some(tex) = app.tex.get_static(ui.ctx(), "nest-icon-mark", assets::NEST_ICON_MARK_PNG) {
-        let icon_r = Rect::from_center_size(Pos2::new(x + 23.0, cy), Vec2::splat(44.0));
-        draw::image_contain(&p, &tex, icon_r, Color32::WHITE);
-    }
     let hot = r.hovered() || focus == Some(TopItem::Brand);
-    if hot {
-        draw::glow(&p, Rect::from_min_size(Pos2::new(x + 60.0, cy - 10.0), Vec2::new(word_w, 20.0)), alpha(acc, 0.35), 14.0, 0.0);
+    if let Some(tex) = app.tex.get_static(ui.ctx(), "nest-logo", assets::NEST_LOGO_PNG) {
+        draw::image_contain(&p, &tex, brand, Color32::WHITE.gamma_multiply(if hot { 1.0 } else { 0.88 }));
     }
-    draw::text(&p, Pos2::new(x + 60.0, cy), Align2::LEFT_CENTER, "NEST PROGRAM", Face::Orb900, 17.0, if hot { Color32::WHITE } else { theme::TXT }, 0.2);
     if focus == Some(TopItem::Brand) {
         pad_focus(&p, brand, acc);
     }

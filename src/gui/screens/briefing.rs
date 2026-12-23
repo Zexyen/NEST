@@ -1,4 +1,4 @@
-//! MISSION BRIEFING (`#s-mis`): the per-game page with the 3D box art, mission patch,
+//! MISSION BRIEFING (`#s-mis`): the per-game page with the 3D box art, project icon,
 //! briefing and disc setup, sortie check, actions and the same-era titles.
 
 use super::common::{self, s, CtaStyle, Primary};
@@ -56,11 +56,10 @@ pub fn show(app: &mut NestApp, ui: &mut Ui, stage: &Stage) {
     let mut act = None;
 
     background(app, ui, &p, stage, &t);
-    box_case(app, ui, &p, stage, &t, acc);
-    if let Some((k, bytes)) = t["patch"].as_str().and_then(assets::bundled_patch) {
+    let case = box_case(app, ui, &p, stage, &t, acc);
+    if let Some((k, bytes)) = t["icon"].as_str().and_then(assets::bundled_icon) {
         if let Some(tex) = app.tex.get_static(ui.ctx(), k, bytes) {
-            let r = stage.r(stage.pad_x + 268.0, 495.0 + stage.extra_h * 0.25, 205.0, 205.0);
-            soft_circle(&p, r.center() + Vec2::new(0.0, 10.0), r.width() * 0.46, 28.0, rgba(0, 0, 0, 0.85));
+            let r = Rect::from_min_size(case.max - Vec2::new(114.0, 138.0), Vec2::splat(150.0));
             draw::image_contain(&p, &tex, r, Color32::WHITE);
         }
     }
@@ -312,7 +311,7 @@ fn stop_color(stops: &[(f32, Color32)], t: f32) -> Color32 {
     stops.last().map_or(Color32::TRANSPARENT, |s| s.1)
 }
 
-fn box_case(app: &mut NestApp, ui: &Ui, p: &Painter, stage: &Stage, t: &Value, acc: Color32) {
+fn box_case(app: &mut NestApp, ui: &Ui, p: &Painter, stage: &Stage, t: &Value, acc: Color32) -> Rect {
     let plat = s(&t["plat"]);
     let h = match plat {
         "PS1" => 420.0,
@@ -380,6 +379,7 @@ fn box_case(app: &mut NestApp, ui: &Ui, p: &Painter, stage: &Stage, t: &Value, a
     let (sa, ca) = 115f32.to_radians().sin_cos();
     let len = (w * sa).abs() + (h * ca).abs();
     pr.quad(p, full, None, |u, v| stop_color(&sheen, ((u - 0.5) * w * sa - (v - 0.5) * h * ca) / len + 0.5));
+    bb
 }
 
 /// A blurred rect like CSS `box-shadow`: rings fading out over `blur`.
@@ -392,7 +392,7 @@ fn soft_rect(p: &Painter, r: Rect, blur: f32, color: Color32) {
     }
 }
 
-/// Round soft shadow (the patch's `drop-shadow`).
+/// Round soft shadow.
 fn soft_circle(p: &Painter, c: Pos2, r: f32, blur: f32, color: Color32) {
     for i in (1..=8).rev() {
         let k = i as f32 / 8.0;

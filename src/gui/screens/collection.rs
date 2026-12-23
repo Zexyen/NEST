@@ -400,7 +400,7 @@ fn hero(app: &mut NestApp, ctx: &Context, p: &Painter, stage: &Stage, t: &Value,
         grid(&mut mesh, rect, &mask_x, &mask_y, Color32::WHITE.gamma_multiply(e), Some(&uv));
         p.add(Shape::mesh(mesh));
     } else if !has_cover_url {
-        // Stylized palette + mission patch backdrop for titles without bundled cover art yet.
+        // Stylized palette + project icon backdrop for titles without bundled cover art yet.
         let since = app.st.coll.hero_since.get_or_insert(now);
         let k = (now.duration_since(*since).as_secs_f32() / 0.6).min(1.0);
         if k < 1.0 {
@@ -412,16 +412,12 @@ fn hero(app: &mut NestApp, ctx: &Context, p: &Painter, stage: &Stage, t: &Value,
         grid(&mut mesh, rect, &mask_x, &mask_y, alpha(bg1, 0.85 * e), None);
         grid(&mut mesh, rect, &mask_x, &[(0.0, 0.0), (0.5, 0.22), (1.0, 0.0)], alpha(acc, e), None);
         p.add(Shape::mesh(mesh));
-        if let Some((pk, bytes)) = t["patch"].as_str().and_then(assets::bundled_patch) {
+        if let Some((pk, bytes)) = t["icon"].as_str().and_then(assets::bundled_icon) {
             if let Some(ptex) = app.tex.get_static(ctx, pk, bytes) {
                 let shift = 18.0 * (1.0 - e);
                 let sz = (rect.width() * 0.44).clamp(220.0, 320.0);
                 let center = Pos2::new(rect.min.x + rect.width() * 0.36 + shift, rect.center().y - 10.0);
                 let pr = Rect::from_center_size(center, Vec2::splat(sz));
-                for i in (1..=6).rev() {
-                    let r = i as f32 / 6.0;
-                    p.circle_filled(center, sz * 0.38 + 44.0 * r, alpha(acc, (1.0 - r) * 0.10 * e));
-                }
                 draw::image_contain(p, &ptex, pr, Color32::WHITE.gamma_multiply(0.92 * e));
             }
         }
