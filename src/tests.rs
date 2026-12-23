@@ -887,8 +887,6 @@ fn test_api_state_covers_and_music() {
     assert_eq!(titles.iter().find(|t| t["id"] == "ac2").unwrap()["has_custom_cover"], false);
     assert_eq!(api::dispatch(&launcher, "nope", &json!({})).unwrap_err().status, 404);
 
-    let bundled_covers = ["ac1", "pp", "moa", "ac2", "aa", "ac3", "sl", "nx", "nb", "ff", "lr"];
-    let ps3_titles = ["ac4", "fa", "ac5", "vd"];
     let all = ["ac1", "pp", "moa", "ac2", "aa", "ac3", "sl", "nx", "nb", "ff", "lr", "ac4", "fa", "ac5", "vd"];
     for gid in all {
         let entry = titles.iter().find(|t| t["id"] == gid).unwrap();
@@ -897,17 +895,13 @@ fn test_api_state_covers_and_music() {
         assert!(api::music_bytes(&launcher, gid).unwrap().starts_with(b"OggS"), "{gid}");
     }
 
-    // Override cover in data_dir/covers wins; the other 10 classic titles use bundled WebP covers.
+    // Override cover in data_dir/covers wins; the other 14 titles use bundled WebP covers.
     assert_eq!(api::cover_bytes(&launcher, "ac2").unwrap(), b"\x89PNG\r\n\x1a\nFAKEPNG");
-    for gid in bundled_covers.iter().filter(|g| **g != "ac2") {
+    for gid in all.iter().filter(|g| **g != "ac2") {
         let entry = titles.iter().find(|t| t["id"] == *gid).unwrap();
         assert!(entry["cover_url"].as_str().is_some(), "{gid}");
         let img = api::cover_bytes(&launcher, gid).unwrap();
         assert!(img.starts_with(b"RIFF") && &img[8..12] == b"WEBP", "{gid}");
-    }
-    for gid in ps3_titles {
-        let entry = titles.iter().find(|t| t["id"] == gid).unwrap();
-        assert!(entry["cover_url"].is_null(), "{gid}");
     }
 
     // Every title carries its project icon.

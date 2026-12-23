@@ -43,6 +43,10 @@ pub fn bundled_cover(game_id: &str) -> Option<(&'static [u8], &'static str)> {
         "moa" => Some((include_bytes!("../assets/ui/covers/moa.webp"), "image/webp")),
         "nx" => Some((include_bytes!("../assets/ui/covers/nx.webp"), "image/webp")),
         "ff" => Some((include_bytes!("../assets/ui/covers/ff.webp"), "image/webp")),
+        "ac4" => Some((include_bytes!("../assets/ui/covers/ac4.webp"), "image/webp")),
+        "fa" => Some((include_bytes!("../assets/ui/covers/fa.webp"), "image/webp")),
+        "ac5" => Some((include_bytes!("../assets/ui/covers/ac5.webp"), "image/webp")),
+        "vd" => Some((include_bytes!("../assets/ui/covers/vd.webp"), "image/webp")),
         _ => None,
     }
 }
