@@ -64,6 +64,7 @@
       "executable": "SCUS_941.82",
       "serial": "SCUS-94182",
       "alt_executables": ["SLUS_013.23", "SLPS_009.00", "SCES_008.42"],
+      "icon": "/img/undercity-icon.png",
       "blurb": "After the Great Destruction forces humanity underground, mercenary Ravens pilot customizable Armored Cores in a shadow war between Chrome and Murakumo Millennium.",
       "briefing": "Following the cataclysm known as the Great Destruction, survivors live in subterranean cities dominated by rival megacorporations Chrome and Murakumo Millennium. Take contracts through the Ravens' Nest, customize your mech down to every component, and uncover who truly pulls the strings.",
       "cover": {
@@ -83,7 +84,7 @@
       "id": "pp",
       "era": "undercity",
       "mission": "01B",
-      "code": "UNDERCITY",
+      "code": "CATACOMB",
       "name": "Project Phantasma",
       "short_name": "Project Phantasma",
       "abbr": "PP",
@@ -93,6 +94,7 @@
       "executable": "SLUS_006.70",
       "serial": "SLUS-00670",
       "alt_executables": ["SLPS_011.24"],
+      "icon": "/img/catacomb-icon.png",
       "blurb": "Infiltrate the subterranean complex Amber Crown to uncover the secret behind the Doomsday Organization's Phantasma Project, and prove your worth in the new Arena.",
       "briefing": "Hired by a mysterious client named Sumika Juutilainen, you descend into the hidden complex of Amber Crown to investigate the Doomsday Organization and its experimental Phantasma Project. Introduces the one-on-one Arena and lets you carry over your AC from Armored Core.",
       "cover": {
@@ -110,7 +112,7 @@
       "id": "moa",
       "era": "undercity",
       "mission": "01C",
-      "code": "UNDERCITY",
+      "code": "COLISEUM",
       "name": "Master of Arena",
       "short_name": "Master of Arena",
       "abbr": "MOA",
@@ -120,6 +122,7 @@
       "executable": "SLUS_010.30",
       "serial": "SLUS-01030",
       "alt_executables": ["SLUS_010.81", "SLPS_018.55", "SLPS_018.56"],
+      "icon": "/img/coliseum-icon.png",
       "blurb": "Driven by vengeance after an attack by the legendary AC Nine-Ball, climb the Arena ranks and uncover the truth behind the Ravens' Nest.",
       "briefing": "After your family is killed in a crossfire involving the undefeated Arena champion Nine-Ball, you join the Ravens' Nest with one goal: track him down. Features a sprawling multi-rank Arena, EX Arena tournaments, and the climax of the original PS1 trilogy.",
       "cover": {
@@ -148,7 +151,7 @@
       "executable": "SLUS_200.14",
       "serial": "SLUS-20014",
       "executable_sha256": "5d0d74f418a60c3e71b8ab082a63935c10ad06efe5a4f9328105229ff0f7a50e",
-      "patch": "/img/phobos-patch.png",
+      "icon": "/img/phobos-icon.png",
       "release": {
         "github": "Zexyen/Phobos",
         "name": "AC2-PC",
@@ -189,7 +192,7 @@
       "executable": "SLUS_202.49",
       "serial": "SLUS-20249",
       "executable_sha256": "9eff4b0d6adc9d7a937707c26d25ff9aefe7918220747ce79dce8bbd452c1f33",
-      "patch": "/img/deimos-patch.png",
+      "icon": "/img/deimos-icon.png",
       "release": {
         "github": "Zexyen/Deimos",
         "name": "AC2AA-PC",
@@ -234,7 +237,7 @@
       "serial": "SLUS-20435",
       "executable_sha256": "4162d80ce7747b922e83d13e867295274a122b11c791684e512574e8f093914c",
       "alt_executables": ["SLPS_251.01", "SLES_513.52"],
-      "patch": "/img/layered-patch.png",
+      "icon": "/img/layered-icon.png",
       "release": {
         "github": "Zexyen/Layered",
         "name": "Layered-PC",
@@ -276,7 +279,7 @@
       "serial": "SLUS-20644",
       "executable_sha256": "50855902c33cf83b018f97650bd1ca5cd32f32fbc8e3f52bfd011ab892b017e4",
       "alt_executables": ["SLPS_251.96", "SLES_519.86"],
-      "patch": "/img/layered-patch.png",
+      "icon": "/img/layered-icon.png",
       "release": {
         "github": "Zexyen/Layered",
         "name": "Layered-PC",
@@ -316,6 +319,7 @@
       "executable": "SLUS_209.86",
       "serial": "SLUS-20986",
       "alt_executables": ["SLUS_209.87", "SLPS_253.38", "SLPS_253.39"],
+      "icon": "/img/open-sky-icon.png",
       "blurb": "As corporations race to claim newly discovered ancient technology, escalating border clashes ignite an all-out war, paired with a second disc of remastered classics.",
       "briefing": "When Mirage uncovers caches of lost pre-catastrophe technology, Navis, Crest, and Kisaragi spiral into open conflict across the surface. Introduces full dual-analog controls, booster heat management, and a two-disc campaign pairing Evolution with Revolution's reimagined classic sorties.",
       "cover": {
@@ -333,7 +337,7 @@
       "id": "nb",
       "era": "sky",
       "mission": "03D",
-      "code": "OPEN SKY",
+      "code": "GAUNTLET",
       "name": "Nine Breaker",
       "short_name": "Nine Breaker",
       "abbr": "NB",
@@ -343,6 +347,7 @@
       "executable": "SLUS_212.00",
       "serial": "SLUS-21200",
       "alt_executables": ["SLPS_254.08", "SLES_538.19"],
+      "icon": "/img/gauntlet-icon.png",
       "blurb": "Step away from corporate contracts and sharpen your piloting and AC tuning across 150 specialized training trials and a fierce Arena circuit.",
       "briefing": "Built around pure AC mastery, Nine Breaker replaces traditional corporate story missions with 150 precision training drills covering movement, heat, targeting, and combat, alongside a competitive Arena ladder designed to push your build to its limit.",
       "cover": {
@@ -361,7 +366,7 @@
       "id": "ff",
       "era": "sky",
       "mission": "03E",
-      "code": "OPEN SKY",
+      "code": "CIRCUIT",
       "name": "Formula Front",
       "short_name": "Formula Front",
       "abbr": "FF",
@@ -371,6 +376,7 @@
       "executable": "ULUS-10034",
       "serial": "ULUS-10034",
       "alt_executables": ["ULJM-05004", "ULES-00218"],
+      "icon": "/img/circuit-icon.png",
       "blurb": "In a world where Armored Cores compete in televised league matches, assemble and program your own AI team or take direct manual control in the arena.",
       "briefing": "Instead of corporate warfare, Armored Core combat has evolved into Formula Front: a sanctioned spectator sport pitting tuned autonomous ACs against rival teams. Fine-tune parts, balance weight and energy, program your mech's combat AI, or jump into the cockpit yourself.",
       "cover": {
@@ -389,7 +395,7 @@
       "id": "lr",
       "era": "sky",
       "mission": "03F",
-      "code": "OPEN SKY",
+      "code": "ZERO HOUR",
       "name": "Last Raven",
       "short_name": "Last Raven",
       "abbr": "LR",
@@ -399,6 +405,7 @@
       "executable": "SLUS_213.38",
       "serial": "SLUS-21338",
       "alt_executables": ["SLPS_255.44", "SLES_543.77"],
+      "icon": "/img/zero-hour-icon.png",
       "blurb": "Over twenty-four hours of collapsing alliances and a brutal war between Vertex and the Alliance, your mission choices decide which of six endings seals the Ravens' fate.",
       "briefing": "Six months after the war's devastation, the militant faction Vertex gives the unified corporate Alliance 24 hours before launching an all-out assault while rogue Pulverizers hunt every remaining pilot. Every sortie advances the clock across a branching narrative with part destruction and six endings.",
       "cover": {
@@ -428,7 +435,7 @@
       "executable": "BLUS-30027",
       "serial": "BLUS-30027",
       "alt_executables": ["BLJM-60012", "BLJM-60062", "BLES-00039"],
-      "patch": "/img/lynx-patch.png",
+      "icon": "/img/lynx-icon.png",
       "release": {
         "github": "Zexyen/Lynx",
         "name": "AC4-PC",
@@ -465,7 +472,7 @@
       "executable": "BLUS-30187",
       "serial": "BLUS-30187",
       "alt_executables": ["BLJM-60066", "BLJM-55005", "BLES-00370"],
-      "patch": "/img/lynx-patch.png",
+      "icon": "/img/lynx-icon.png",
       "release": {
         "github": "Zexyen/Lynx",
         "name": "AC4FA-PC",
@@ -502,7 +509,7 @@
       "executable": "BLUS-30516",
       "serial": "BLUS-30516",
       "alt_executables": ["BLJM-60378", "BLES-01440"],
-      "patch": "/img/venide-patch.png",
+      "icon": "/img/venide-icon.png",
       "release": {
         "github": "Zexyen/VENIDE",
         "name": "AC5-PC",
@@ -539,7 +546,7 @@
       "executable": "BLUS-31194",
       "serial": "BLUS-31194",
       "alt_executables": ["BLJM-61014", "BLJM-61020", "BLES-01898"],
-      "patch": "/img/venide-patch.png",
+      "icon": "/img/venide-icon.png",
       "release": {
         "github": "Zexyen/VENIDE",
         "name": "ACVD-PC",

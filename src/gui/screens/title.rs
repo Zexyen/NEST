@@ -1,5 +1,5 @@
 //! Title (attract) screen (`#s-title` / `renderTitle`): a tilted wall of scrolling covers
-//! behind the NEST PROGRAM patch and wordmark, the era chips and a pulsing PRESS START.
+//! behind the NEST logo, the era chips and a pulsing PRESS START.
 
 use super::boot::{css_text, css_width};
 use super::common;
@@ -16,9 +16,8 @@ pub struct State {
     start: Option<Instant>,
 }
 
-const PATCH_SZ: f32 = 240.0;
-const WORDMARK_W: f32 = 660.0;
-const WORDMARK_H: f32 = WORDMARK_W * (163.0 / 960.0);
+const LOGO_W: f32 = 660.0;
+const LOGO_H: f32 = LOGO_W * (522.0 / 1600.0);
 const COLS: usize = 18;
 const COVER_W: f32 = 210.0;
 const COVER_H: f32 = 296.0;
@@ -35,28 +34,18 @@ pub fn show(app: &mut NestApp, ui: &mut Ui, stage: &Stage) {
     radial(&p, stage.rect.center(), w * 0.52, h * 0.6, &[(0.0, rgba(2, 5, 12, 0.94)), (0.45, rgba(2, 5, 12, 0.84)), (1.0, rgba(2, 5, 12, 0.35))]);
     draw::gradient(&p, stage.r(0.0, h - 160.0, w, 160.0), true, &[(0.0, Color32::TRANSPARENT), (0.8, hex(0x02050c))]);
 
-    // The centered column: launcher patch, wordmark, era chips, PRESS START.
+    // The centered column: logo, era chips, PRESS START.
     let chip_h = draw::galley(&p, "X", font(Face::Raj700, 13.0), Color32::WHITE, 0.0, None).size().y + 14.0;
     let press_h = draw::galley(&p, "X", font(Face::Orb900, 20.0), Color32::WHITE, 0.0, None).size().y;
-    let total = PATCH_SZ + 22.0 + WORDMARK_H + 30.0 + chip_h + 56.0 + press_h;
+    let total = LOGO_H + 30.0 + chip_h + 56.0 + press_h;
     let cx = w / 2.0;
     let mut y = (h - total) / 2.0;
 
-    let patch_r = Rect::from_center_size(stage.at(cx, y + PATCH_SZ / 2.0), Vec2::splat(PATCH_SZ));
-    if let Some(tex) = app.tex.get_static(ui.ctx(), "nest-patch", assets::NEST_PATCH_PNG) {
-        for i in (1..=8).rev() {
-            let k = i as f32 / 8.0;
-            p.circle_filled(patch_r.center() + Vec2::new(0.0, 8.0), PATCH_SZ * 0.46 + 26.0 * k, rgba(0, 0, 0, (1.0 - k) * 0.25));
-        }
-        draw::image_contain(&p, &tex, patch_r, Color32::WHITE);
+    let logo_r = Rect::from_center_size(stage.at(cx, y + LOGO_H / 2.0), Vec2::new(LOGO_W, LOGO_H));
+    if let Some(tex) = app.tex.get_static(ui.ctx(), "nest-logo", assets::NEST_LOGO_PNG) {
+        draw::image_contain(&p, &tex, logo_r, Color32::WHITE);
     }
-    y += PATCH_SZ + 22.0;
-
-    let wm_r = Rect::from_center_size(stage.at(cx, y + WORDMARK_H / 2.0), Vec2::new(WORDMARK_W, WORDMARK_H));
-    if let Some(tex) = app.tex.get_static(ui.ctx(), "nest-wordmark", assets::NEST_WORDMARK_PNG) {
-        draw::image_contain(&p, &tex, wm_r, Color32::WHITE);
-    }
-    y += WORDMARK_H + 30.0;
+    y += LOGO_H + 30.0;
 
     eras(app, &p, stage.at(cx, y), chip_h);
     y += chip_h + 56.0;

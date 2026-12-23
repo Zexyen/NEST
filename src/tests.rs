@@ -887,8 +887,6 @@ fn test_api_state_covers_and_music() {
     assert_eq!(titles.iter().find(|t| t["id"] == "ac2").unwrap()["has_custom_cover"], false);
     assert_eq!(api::dispatch(&launcher, "nope", &json!({})).unwrap_err().status, 404);
 
-    let bundled_covers = ["ac1", "pp", "moa", "ac2", "aa", "ac3", "sl", "nx", "nb", "ff", "lr"];
-    let ps3_titles = ["ac4", "fa", "ac5", "vd"];
     let all = ["ac1", "pp", "moa", "ac2", "aa", "ac3", "sl", "nx", "nb", "ff", "lr", "ac4", "fa", "ac5", "vd"];
     for gid in all {
         let entry = titles.iter().find(|t| t["id"] == gid).unwrap();
@@ -897,39 +895,38 @@ fn test_api_state_covers_and_music() {
         assert!(api::music_bytes(&launcher, gid).unwrap().starts_with(b"OggS"), "{gid}");
     }
 
-    // Override cover in data_dir/covers wins; the other 10 classic titles use bundled WebP covers.
+    // Override cover in data_dir/covers wins; the other 14 titles use bundled WebP covers.
     assert_eq!(api::cover_bytes(&launcher, "ac2").unwrap(), b"\x89PNG\r\n\x1a\nFAKEPNG");
-    for gid in bundled_covers.iter().filter(|g| **g != "ac2") {
+    for gid in all.iter().filter(|g| **g != "ac2") {
         let entry = titles.iter().find(|t| t["id"] == *gid).unwrap();
         assert!(entry["cover_url"].as_str().is_some(), "{gid}");
         let img = api::cover_bytes(&launcher, gid).unwrap();
         assert!(img.starts_with(b"RIFF") && &img[8..12] == b"WEBP", "{gid}");
     }
-    for gid in ps3_titles {
-        let entry = titles.iter().find(|t| t["id"] == gid).unwrap();
-        assert!(entry["cover_url"].is_null(), "{gid}");
-    }
 
-    // Confirmed codenames carry mission patches; unconfirmed titles do not.
+    // Every title carries its project icon.
     for (gid, expected_key) in [
-        ("ac2", "phobos-patch"),
-        ("aa", "deimos-patch"),
-        ("ac3", "layered-patch"),
-        ("sl", "layered-patch"),
-        ("ac4", "lynx-patch"),
-        ("fa", "lynx-patch"),
-        ("ac5", "venide-patch"),
-        ("vd", "venide-patch"),
+        ("ac1", "undercity-icon"),
+        ("pp", "catacomb-icon"),
+        ("moa", "coliseum-icon"),
+        ("ac2", "phobos-icon"),
+        ("aa", "deimos-icon"),
+        ("ac3", "layered-icon"),
+        ("sl", "layered-icon"),
+        ("nx", "open-sky-icon"),
+        ("nb", "gauntlet-icon"),
+        ("ff", "circuit-icon"),
+        ("lr", "zero-hour-icon"),
+        ("ac4", "lynx-icon"),
+        ("fa", "lynx-icon"),
+        ("ac5", "venide-icon"),
+        ("vd", "venide-icon"),
     ] {
         let entry = titles.iter().find(|t| t["id"] == gid).unwrap();
-        let patch = entry["patch"].as_str().expect(gid);
-        let (key, bytes) = assets::bundled_patch(patch).expect(gid);
+        let icon = entry["icon"].as_str().expect(gid);
+        let (key, bytes) = assets::bundled_icon(icon).expect(gid);
         assert_eq!(key, expected_key, "{gid}");
         assert!(bytes.starts_with(b"\x89PNG"), "{gid}");
-    }
-    for gid in ["ac1", "pp", "moa", "nx", "nb", "ff", "lr"] {
-        let entry = titles.iter().find(|t| t["id"] == gid).unwrap();
-        assert!(entry["patch"].is_null(), "{gid} should not have a mission patch");
     }
 
     // Custom music override takes precedence.

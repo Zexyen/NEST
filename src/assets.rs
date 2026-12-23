@@ -10,29 +10,23 @@ pub const FONT_RAJDHANI_600: &[u8] = include_bytes!("../assets/fonts/rajdhani-60
 pub const FONT_RAJDHANI_700: &[u8] = include_bytes!("../assets/fonts/rajdhani-700.ttf");
 
 pub const ICON_PNG: &[u8] = include_bytes!("../packaging/nest.png");
-pub const NEST_PATCH_PNG: &[u8] = include_bytes!("../assets/ui/img/nest-patch.png");
-pub const NEST_ICON_MARK_PNG: &[u8] = include_bytes!("../assets/ui/img/nest-icon-mark.png");
-pub const NEST_WORDMARK_PNG: &[u8] = include_bytes!("../assets/ui/img/nest-wordmark.png");
+pub const NEST_LOGO_PNG: &[u8] = include_bytes!("../assets/ui/img/nest-logo.png");
 
-pub const PHOBOS_PATCH_PNG: &[u8] = include_bytes!("../assets/ui/img/phobos-patch.png");
-pub const DEIMOS_PATCH_PNG: &[u8] = include_bytes!("../assets/ui/img/deimos-patch.png");
-pub const LAYERED_PATCH_PNG: &[u8] = include_bytes!("../assets/ui/img/layered-patch.png");
-pub const LYNX_PATCH_PNG: &[u8] = include_bytes!("../assets/ui/img/lynx-patch.png");
-pub const VENIDE_PATCH_PNG: &[u8] = include_bytes!("../assets/ui/img/venide-patch.png");
-
-pub fn bundled_patch(patch_path: &str) -> Option<(&'static str, &'static [u8])> {
-    if patch_path.contains("phobos") {
-        Some(("phobos-patch", PHOBOS_PATCH_PNG))
-    } else if patch_path.contains("deimos") {
-        Some(("deimos-patch", DEIMOS_PATCH_PNG))
-    } else if patch_path.contains("layered") {
-        Some(("layered-patch", LAYERED_PATCH_PNG))
-    } else if patch_path.contains("lynx") {
-        Some(("lynx-patch", LYNX_PATCH_PNG))
-    } else if patch_path.contains("venide") {
-        Some(("venide-patch", VENIDE_PATCH_PNG))
-    } else {
-        None
+pub fn bundled_icon(icon_path: &str) -> Option<(&'static str, &'static [u8])> {
+    match icon_path {
+        "/img/undercity-icon.png" => Some(("undercity-icon", include_bytes!("../assets/ui/img/undercity-icon.png"))),
+        "/img/catacomb-icon.png" => Some(("catacomb-icon", include_bytes!("../assets/ui/img/catacomb-icon.png"))),
+        "/img/coliseum-icon.png" => Some(("coliseum-icon", include_bytes!("../assets/ui/img/coliseum-icon.png"))),
+        "/img/phobos-icon.png" => Some(("phobos-icon", include_bytes!("../assets/ui/img/phobos-icon.png"))),
+        "/img/deimos-icon.png" => Some(("deimos-icon", include_bytes!("../assets/ui/img/deimos-icon.png"))),
+        "/img/layered-icon.png" => Some(("layered-icon", include_bytes!("../assets/ui/img/layered-icon.png"))),
+        "/img/open-sky-icon.png" => Some(("open-sky-icon", include_bytes!("../assets/ui/img/open-sky-icon.png"))),
+        "/img/gauntlet-icon.png" => Some(("gauntlet-icon", include_bytes!("../assets/ui/img/gauntlet-icon.png"))),
+        "/img/circuit-icon.png" => Some(("circuit-icon", include_bytes!("../assets/ui/img/circuit-icon.png"))),
+        "/img/zero-hour-icon.png" => Some(("zero-hour-icon", include_bytes!("../assets/ui/img/zero-hour-icon.png"))),
+        "/img/lynx-icon.png" => Some(("lynx-icon", include_bytes!("../assets/ui/img/lynx-icon.png"))),
+        "/img/venide-icon.png" => Some(("venide-icon", include_bytes!("../assets/ui/img/venide-icon.png"))),
+        _ => None,
     }
 }
 
@@ -49,6 +43,10 @@ pub fn bundled_cover(game_id: &str) -> Option<(&'static [u8], &'static str)> {
         "moa" => Some((include_bytes!("../assets/ui/covers/moa.webp"), "image/webp")),
         "nx" => Some((include_bytes!("../assets/ui/covers/nx.webp"), "image/webp")),
         "ff" => Some((include_bytes!("../assets/ui/covers/ff.webp"), "image/webp")),
+        "ac4" => Some((include_bytes!("../assets/ui/covers/ac4.webp"), "image/webp")),
+        "fa" => Some((include_bytes!("../assets/ui/covers/fa.webp"), "image/webp")),
+        "ac5" => Some((include_bytes!("../assets/ui/covers/ac5.webp"), "image/webp")),
+        "vd" => Some((include_bytes!("../assets/ui/covers/vd.webp"), "image/webp")),
         _ => None,
     }
 }

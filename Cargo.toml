@@ -29,6 +29,9 @@ tar = "0.4"
 ureq = { version = "2.12", default-features = false, features = ["tls", "gzip"] }
 zip = { version = "2.4", default-features = false, features = ["deflate"] }
 
+[build-dependencies]
+winresource = { version = "0.1.34", default-features = false }
+
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
