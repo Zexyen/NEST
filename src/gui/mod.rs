@@ -393,6 +393,12 @@ impl NestApp {
         }
     }
 
+    /// Close NEST, just after the confirm sound has started.
+    pub fn exit(&mut self) {
+        self.sfx(Sfx::Confirm);
+        self.close_at = Some(Instant::now() + Duration::from_millis(180));
+    }
+
     pub fn toggle_mute(&mut self) {
         self.audio.muted = !self.audio.muted;
         let _ = std::fs::write(&self.ui_prefs, json!({ "bgm_muted": self.audio.muted }).to_string());

@@ -20,6 +20,7 @@ pub enum TopItem {
     Update,
     Restart,
     Discs,
+    Exit,
     Mute,
     Gear,
 }
@@ -54,7 +55,7 @@ pub fn top_items(app: &NestApp) -> Vec<TopItem> {
         Some(Pill::Restart) => v.push(TopItem::Restart),
         _ => {}
     }
-    v.extend([TopItem::Discs, TopItem::Mute, TopItem::Gear]);
+    v.extend([TopItem::Discs, TopItem::Exit, TopItem::Mute, TopItem::Gear]);
     v
 }
 
@@ -98,6 +99,7 @@ pub fn activate(app: &mut NestApp, item: TopItem) {
             app.disc_modal = true;
             app.sfx(Sfx::Confirm);
         }
+        TopItem::Exit => app.exit(),
         TopItem::Mute => app.toggle_mute(),
     }
 }
@@ -199,7 +201,7 @@ pub fn topbar(app: &mut NestApp, ui: &mut Ui, stage: &Stage, acc: Color32) {
 
     let sum = &app.s["summary"];
     let discs = format!("DISCS {}/{}", sum["discs_verified"].as_u64().unwrap_or(0), sum["total_titles"].as_u64().unwrap_or(0));
-    let mut pills: Vec<(Option<TopItem>, String, bool)> = vec![(Some(TopItem::Discs), discs, false)];
+    let mut pills: Vec<(Option<TopItem>, String, bool)> = vec![(Some(TopItem::Exit), "EXIT".into(), false), (Some(TopItem::Discs), discs, false)];
     match update_pill(app) {
         Some(Pill::Update(s)) => pills.push((Some(TopItem::Update), s, true)),
         Some(Pill::Restart) => pills.push((Some(TopItem::Restart), "RESTART TO UPDATE".into(), true)),
