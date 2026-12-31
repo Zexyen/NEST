@@ -769,16 +769,12 @@ fn test_unified_settings_sync_compatibility_and_overrides() {
         json!(["stereo", "hrtf"])
     );
 
-    // AC4/FA (LYNX) and AC5/VD (VENIDE) launch separately with distinct install & data dirs
+    // AC4/FA (LYNX) launch separately with distinct install & data dirs
     assert_ne!(launcher.game_root("ac4"), launcher.game_root("fa"));
     assert_ne!(launcher.game_data_dir("ac4"), launcher.game_data_dir("fa"));
-    assert_ne!(launcher.game_root("ac5"), launcher.game_root("vd"));
-    assert_ne!(launcher.game_data_dir("ac5"), launcher.game_data_dir("vd"));
     for (gid, code, repo) in [
         ("ac4", "LYNX", "Zexyen/Lynx"),
         ("fa", "LYNX", "Zexyen/Lynx"),
-        ("ac5", "VENIDE", "Zexyen/VENIDE"),
-        ("vd", "VENIDE", "Zexyen/VENIDE"),
     ] {
         let t = &launcher.titles_by_id[gid];
         assert_eq!(t["code"].as_str(), Some(code), "{gid}");
@@ -883,7 +879,7 @@ fn test_api_state_covers_and_music() {
     let titles = state["titles"].as_array().unwrap();
     assert_eq!(titles.len(), 15);
     assert_eq!(state["eras"].as_array().unwrap().len(), 6);
-    assert_eq!(state["summary"]["playable"], 4);
+    assert_eq!(state["summary"]["playable"], 6);
     assert_eq!(titles.iter().find(|t| t["id"] == "ac2").unwrap()["has_custom_cover"], false);
     assert_eq!(api::dispatch(&launcher, "nope", &json!({})).unwrap_err().status, 404);
 
@@ -914,9 +910,9 @@ fn test_api_state_covers_and_music() {
         ("ac3", "layered-icon"),
         ("sl", "layered-icon"),
         ("nx", "open-sky-icon"),
-        ("nb", "gauntlet-icon"),
+        ("nb", "open-sky-icon"),
         ("ff", "circuit-icon"),
-        ("lr", "zero-hour-icon"),
+        ("lr", "open-sky-icon"),
         ("ac4", "lynx-icon"),
         ("fa", "lynx-icon"),
         ("ac5", "venide-icon"),
@@ -1449,6 +1445,167 @@ fn test_real_chdman_images() {
         }
     }
     assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// A program that writes its arguments to a file, one on each line.
+fn fake_port(path: &Path, marker: &Path) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let out = marker.display();
+    fs::write(path, format!("#!/bin/sh\nfor a in \"$@\"; do echo \"$a\"; done > \"{out}.tmp\"\nmv \"{out}.tmp\" \"{out}\"\n")).unwrap();
+    platform::set_executable(path);
+}
+
+/// Launches a game and returns the arguments its port got.
+fn launched_args(launcher: &std::sync::Arc<NestLauncher>, game: &str, marker: &Path) -> Vec<String> {
+    let _ = fs::remove_file(marker);
+    // the port of the launch before can take a moment to exit
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while let Err(e) = api::dispatch(launcher, "game/play", &json!({ "game": game })) {
+        assert!(e.message.contains("already running") && Instant::now() < deadline, "{game}: {}", e.message);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    while !marker.exists() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    fs::read_to_string(marker).expect(game).lines().map(String::from).collect()
+}
+
+fn verified_disc(launcher: &NestLauncher, game: &str, path: &Path) {
+    fs::write(path, game).unwrap();
+    let info = DiscCheck {
+        path: Some(path.to_string_lossy().into_owned()),
+        status: "verified".into(),
+        size: None,
+        boot: None,
+        region: None,
+        sha256: None,
+        message: "ok".into(),
+    };
+    launcher.seed_verified_disc_for_test(game, path, info);
+}
+
+#[test]
+fn test_venide_does_its_own_setup() {
+    let tmp = TempDir::new("venide");
+    let launcher = NestLauncher::new(Some(tmp.path().to_path_buf())).unwrap();
+    let marker = tmp.path().join("args.txt");
+    let bin = launcher.game_bin_dir("ac5");
+    assert_eq!(bin, launcher.game_bin_dir("vd"));
+    fake_port(&bin.join("Venide-PC-linux-x64.AppImage"), &marker);
+
+    // ACV has its files, and Verdict Day still misses its title update
+    for file in ["assets/default.xex", "assets/default.xexp", "acvd/assets/default.xex"] {
+        let path = bin.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"x").unwrap();
+    }
+    assert_eq!(launcher.game_disc("ac5").unwrap().status, "verified");
+    assert_eq!(launcher.game_disc("vd").unwrap().status, "first_run");
+    assert_eq!(launched_args(&launcher, "ac5", &marker), ["--acv"]);
+    assert!(launched_args(&launcher, "vd", &marker).is_empty());
+    fs::write(bin.join("acvd/assets/default.xexp"), b"x").unwrap();
+    assert_eq!(launched_args(&launcher, "vd", &marker), ["--acvd"]);
+
+    // It has its own settings and asks for its discs itself
+    launcher.sync_all_games().unwrap();
+    assert!(!launcher.game_settings_path("ac5").exists());
+    for path in ["game/disc", "game/disc/browse"] {
+        assert_eq!(api::dispatch(&launcher, path, &json!({ "game": "vd", "path": "/x.iso" })).unwrap_err().status, 400);
+    }
+}
+
+#[test]
+fn test_open_sky_and_circuit_launch_and_settings() {
+    let tmp = TempDir::new("opensky");
+    let launcher = NestLauncher::new(Some(tmp.path().to_path_buf())).unwrap();
+    let marker = tmp.path().join("args.txt");
+
+    fake_port(&launcher.game_bin_dir("nx").join("open-sky"), &marker);
+    let data = launcher.game_data_dir("nx").to_string_lossy().into_owned();
+    for game in ["nx", "nb", "lr"] {
+        // a space, as the names of disc dumps have them
+        let disc = tmp.path().join(format!("Armored Core {game}.iso"));
+        verified_disc(&launcher, game, &disc);
+        let args = launched_args(&launcher, game, &marker);
+        assert_eq!(args[..4], ["--disc", &*disc.to_string_lossy(), "--data", &data], "{game}");
+        assert!(args.iter().any(|a| a == "--window"), "{game}");
+    }
+
+    fake_port(&launcher.game_bin_dir("ff").join("circuit"), &marker);
+    let disc = tmp.path().join("ff.iso");
+    verified_disc(&launcher, "ff", &disc);
+    assert_eq!(
+        launched_args(&launcher, "ff", &marker),
+        ["--no-launcher", "--game", &*disc.to_string_lossy(), "--data", &*launcher.game_data_dir("ff").to_string_lossy()]
+    );
+
+    // Only the settings a port knows are written, and only values it can do
+    for (key, value) in [("resolution", "display"), ("aspect", "16:9"), ("audio_mode", "hrtf")] {
+        launcher.set_unified_setting(&json!({ "key": key, "value": value })).unwrap();
+    }
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let circuit = loop {
+        // a port that's still closing keeps its settings
+        launcher.sync_all_games().unwrap();
+        let vals = ini::read_settings(&launcher.game_settings_path("ff"));
+        if vals.contains_key("resolution") || Instant::now() > deadline {
+            break vals;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    assert_eq!(circuit.get("resolution").map(String::as_str), Some("4x"));
+    assert!(!circuit.contains_key("aspect"));
+    let open_sky = ini::read_settings(&launcher.game_settings_path("lr"));
+    assert_eq!(open_sky.get("resolution").map(String::as_str), Some("display"));
+    assert_eq!(open_sky.get("aspect").map(String::as_str), Some("16:9"));
+    assert!(!open_sky.contains_key("audio_mode"));
+    for (game, key, value, ok) in [
+        ("ff", "resolution", "display", false),
+        ("ff", "aspect", "16:9", false),
+        ("ff", "fullscreen", "on", true),
+        ("nb", "mouse_look", "off", false),
+        ("nb", "bind.keyboard.game.up", "W", true),
+        ("nb", "bind.keyboard.game.purge_weapon", "P", false),
+    ] {
+        let set = launcher.set_game_setting(&json!({ "game": game, "key": key, "value": value }));
+        assert_eq!(set.is_ok(), ok, "{game} {key}={value}");
+    }
+}
+
+#[test]
+fn test_scan_prefers_the_first_nexus_disc() {
+    let tmp = TempDir::new("nexus");
+    let mut launcher = NestLauncher::new(Some(tmp.path().join("data"))).unwrap();
+    // the discs made here can't have the real executable
+    for title in &mut std::sync::Arc::get_mut(&mut launcher).unwrap().titles {
+        title.as_object_mut().unwrap().remove("executable_sha256");
+    }
+    let discs = tmp.path().join("discs");
+    fs::create_dir_all(&discs).unwrap();
+    // scanned by name, so once with each disc first
+    for (evolution, revolution) in [("a.iso", "b.iso"), ("b.iso", "a.iso")] {
+        for (name, boot) in [(evolution, "SLUS_209.86"), (revolution, "SLUS_210.79")] {
+            let cnf = format!("BOOT2 = cdrom0:\\{boot};1\r\n");
+            fs::write(discs.join(name), build_synthetic_iso(&[("SYSTEM.CNF;1", cnf.as_bytes()), (&format!("{boot};1"), b"ELF")])).unwrap();
+        }
+        let scan = launcher.scan_disc_folder(&json!({ "path": discs.to_string_lossy() })).unwrap();
+        assert_eq!(scan["matched"][0]["path"], json!(discs.join(evolution).to_string_lossy()), "{scan}");
+    }
+}
+
+#[test]
+fn test_ports_in_development_unlock_once_available() {
+    use crate::gui::screens::common::{primary_action_for, Primary};
+    let mut t = json!({ "status": "dev", "installed": false, "disc": { "status": "missing" }, "download": { "busy": false, "asset_name": null } });
+    assert_eq!(primary_action_for(&t).0, Primary::Disabled);
+    t["download"]["asset_name"] = json!("Open-Sky-PC-0.1-linux-x64.AppImage");
+    assert_eq!(primary_action_for(&t).0, Primary::Install);
+    t["installed"] = json!(true);
+    assert_eq!(primary_action_for(&t).0, Primary::Disc);
+    t["disc"]["status"] = json!("verified");
+    assert_eq!(primary_action_for(&t).0, Primary::Play);
+    t["status"] = json!("planned");
+    assert_eq!(primary_action_for(&t).0, Primary::Disabled);
 }
 
 #[test]

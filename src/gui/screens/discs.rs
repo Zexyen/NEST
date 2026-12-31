@@ -23,7 +23,7 @@ pub struct State {
     last_pass: Option<u64>,
 }
 
-const INTRO: &str = "Choose a folder containing your legally dumped PS1, PS2, and PSP Armored Core images (.iso, .chd, .cue/.bin). NEST inspects each disc's SYSTEM.CNF or PARAM.SFO and verifies SHA-256 hashes for active ports.";
+const INTRO: &str = "Choose a folder containing your legally dumped PS1, PS2, and PSP Armored Core images (.iso, .chd, .cue/.bin). NEST inspects each disc's SYSTEM.CNF or PARAM.SFO and verifies SHA-256 hashes for active ports. VENIDE asks for its Xbox 360 discs itself.";
 const PAD_X: f32 = 30.0;
 const PAD_Y: f32 = 26.0;
 const GAP: f32 = 16.0;

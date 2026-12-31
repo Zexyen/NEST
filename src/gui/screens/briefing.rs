@@ -316,7 +316,7 @@ fn box_case(app: &mut NestApp, ui: &Ui, p: &Painter, stage: &Stage, t: &Value, a
     let h = match plat {
         "PS1" => 420.0,
         "PS2" => 560.0,
-        "PS3" => 465.0,
+        "PS3" | "X360" => 465.0,
         _ => 580.0,
     };
     let w = common::case_width(plat, h);
@@ -335,14 +335,14 @@ fn box_case(app: &mut NestApp, ui: &Ui, p: &Painter, stage: &Stage, t: &Value, a
             vec![(0.0, rgba(220, 235, 255, 0.35)), (0.08, rgba(255, 255, 255, 0.12)), (1.0, rgba(255, 255, 255, 0.08))],
             rgba(255, 255, 255, 0.35),
         ),
-        "PS3" => (
+        "PS3" | "X360" => (
             [7.0, 22.0, 5.0, 5.0],
             vec![(0.0, rgba(190, 215, 250, 0.28)), (0.06, hex(0x171c28)), (1.0, hex(0x0c0f17))],
             rgba(190, 215, 250, 0.36),
         ),
         _ => ([6.0; 4], vec![(0.0, hex(0x1b1d22)), (1.0, hex(0x0b0c0f))], hex(0x33363f)),
     };
-    let vertical = !matches!(plat, "PS1" | "PS2" | "PS3");
+    let vertical = !matches!(plat, "PS1" | "PS2" | "PS3" | "X360");
     pr.quad(p, full, None, |u, v| stop_color(&body, if vertical { v } else { u }));
     let cov = Rect::from_min_max(Pos2::new(pad[0], pad[1]), Pos2::new(w - pad[2], h - pad[3]));
     let (bg0, bg1) = cover_bg_colors(t);
@@ -443,7 +443,7 @@ fn val(vals: &Value, key: &str, dflt: &str) -> String {
 }
 
 /// `summarizeDisplay`.
-fn summarize_display(vals: &Value) -> String {
+fn summarize_display(vals: &Value, t: &Value) -> String {
     let res = val(vals, "resolution", "original");
     let res = match res.as_str() {
         "original" => "1x".into(),
@@ -456,12 +456,23 @@ fn summarize_display(vals: &Value) -> String {
         "display" => "Display Hz".into(),
         f => format!("{f} Hz"),
     };
-    let hdr = if val(vals, "hdr", "off") == "on" { " · HDR10" } else { "" };
-    format!("{res} · {fps}{hdr} · {}", val(vals, "aspect", "4:3"))
+    let mut parts = vec![res];
+    let mut add = |key: &str, shown: String| {
+        if crate::ini::supports_setting(t, key) {
+            parts.push(shown);
+        }
+    };
+    add("frame_rate", fps);
+    if val(vals, "hdr", "off") == "on" {
+        add("hdr", "HDR10".into());
+    }
+    add("aspect", val(vals, "aspect", "4:3"));
+    parts.join(" · ")
 }
 
 /// `summarizeMods`.
 fn summarize_mods(vals: &Value, t: &Value) -> String {
+    let val = |vals: &Value, k: &str, dflt: &str| if crate::ini::supports_setting(t, k) { val(vals, k, dflt) } else { "off".into() };
     let mut parts = Vec::new();
     if val(vals, "hd_textures", "on") == "on" {
         parts.push(format!("HD {}", val(vals, "hd_texture_scale", "4x")));
@@ -499,6 +510,7 @@ fn brief(app: &mut NestApp, ui: &mut Ui, p: &Painter, stage: &Stage, t: &Value, 
     let installed = t["installed"] == true;
     let disc = &t["disc"];
     let disc_ok = disc["status"] == "verified";
+    let own_setup = !t["own_setup"].is_null();
 
     // Column geometry: `grid-template-columns: 1.05fr 1fr; gap: 22px`.
     let c1w = (width - 22.0) * 1.05 / 2.05;
@@ -511,16 +523,18 @@ fn brief(app: &mut NestApp, ui: &mut Ui, p: &Painter, stage: &Stage, t: &Value, 
     let para = layout(p, brief_text, Face::Raj500, 16.0, hex(0xc4d2e4), 0.0, in1.1 - in1.0, 22.4);
     let msg_col = if disc_ok {
         theme::OK
-    } else if disc["status"] != "missing" {
+    } else if disc["status"] != "missing" && !own_setup {
         hex(0xff7b88)
     } else {
         hex(0x9eb5d0)
     };
     let msg = layout(p, s(&disc["message"]), Face::Raj600, 14.0, msg_col, 0.0, in1.1 - in1.0, 18.9);
-    let h1 = 25.0 + para.size().y + 10.0 + 36.0 + 8.0 + msg.size().y.max(20.0);
+    let h1 = 25.0 + para.size().y + 10.0 + if own_setup { 0.0 } else { 44.0 } + msg.size().y.max(20.0);
 
     // Panel 2 rows.
-    let disc_label = if disc_ok {
+    let disc_label = if own_setup {
+        if disc_ok { "Files found ✓" } else { "Set up on first launch" }.into()
+    } else if disc_ok {
         let region = s(&disc["region"]);
         format!("{}{} ✓", s(&disc["boot"]), if region.is_empty() { String::new() } else { format!(" ({region})") })
     } else if disc["status"] == "missing" {
@@ -547,8 +561,8 @@ fn brief(app: &mut NestApp, ui: &mut Ui, p: &Painter, stage: &Stage, t: &Value, 
     let rows: [(&str, String, Color32); 5] = [
         ("Disc image", disc_label, if disc_ok { theme::OK } else { warn_t }),
         ("Port build", build_text, if installed { theme::OK } else if has_release { warn_t } else { theme::TXT }),
-        ("Display", summarize_display(&vals), theme::TXT),
-        ("Mods", summarize_mods(&vals, t), theme::TXT),
+        ("Display", if own_setup { "F9 in the game".into() } else { summarize_display(&vals, t) }, theme::TXT),
+        ("Mods", if own_setup { "Not supported".into() } else { summarize_mods(&vals, t) }, theme::TXT),
         ("Play time", common::format_time(t["play_seconds"].as_f64().unwrap_or(0.0)), theme::TXT),
     ];
     let folders: &[(&str, Act)] = &[
@@ -563,6 +577,10 @@ fn brief(app: &mut NestApp, ui: &mut Ui, p: &Painter, stage: &Stage, t: &Value, 
     let (mut fx, mut fy) = (in2.0, 0.0);
     if has_release {
         for (i, (label, _)) in folders.iter().enumerate() {
+            // VENIDE has no texture packs, and its logs are somewhere else
+            if own_setup && matches!(*label, "MODS" | "LOG") {
+                continue;
+            }
             let w = common::smbtn_width(p, label, 12.0, 14.0);
             if fx + w > in2.1 && fx > in2.0 {
                 fx = in2.0;
@@ -585,20 +603,11 @@ fn brief(app: &mut NestApp, ui: &mut Ui, p: &Painter, stage: &Stage, t: &Value, 
     let para_h = para.size().y;
     p.galley(Pos2::new(in1.0, py), para, Color32::WHITE);
     py += para_h + 10.0;
-    let (cw, bw) = (common::smbtn_width(p, "CHECK", 12.0, 14.0), common::smbtn_width(p, "BROWSE", 12.0, 14.0));
-    let browse = Rect::from_min_size(Pos2::new(in1.1 - bw, py), Vec2::new(bw, 36.0));
-    let check = Rect::from_min_size(Pos2::new(browse.min.x - 8.0 - cw, py), Vec2::new(cw, 36.0));
-    let field = Rect::from_min_max(Pos2::new(in1.0, py), Pos2::new(check.min.x - 8.0, py + 36.0));
-    if common::text_field(ui, field, &mut app.st.mis.disc_buf, "Path to .iso, .chd, or .cue disc image", "mis-disc", acc) {
-        *act = Some(Act::DiscCheck);
+    if !own_setup {
+        disc_field(app, ui, p, in1, py, acc, act);
+        py += 44.0;
     }
-    if common::smbtn(ui, check, "CHECK", false, acc, true) {
-        *act = Some(Act::DiscCheck);
-    }
-    if common::smbtn(ui, browse, "BROWSE", true, acc, true) {
-        *act = Some(Act::DiscBrowse);
-    }
-    p.galley(Pos2::new(in1.0, py + 36.0 + 8.0), msg, Color32::WHITE);
+    p.galley(Pos2::new(in1.0, py), msg, Color32::WHITE);
 
     // Panel 2: sortie check.
     let tag = if has_release { s(&t["release"]["github"]) } else { "RESERVED" };
@@ -628,7 +637,7 @@ fn brief(app: &mut NestApp, ui: &mut Ui, p: &Painter, stage: &Stage, t: &Value, 
     let y = y + ph + 18.0;
     let (prim, plabel, pstyle) = common::primary_action_for(t);
     let mode_k = if app.prompt_mode() == PromptMode::Keyboard { "ENTER" } else { "A" };
-    let plabel = if prim == Primary::Play { "▶ SORTIE".into() } else { plabel };
+    let plabel = if prim == Primary::Play && disc_ok { "▶ SORTIE".into() } else { plabel };
     let look = match pstyle {
         CtaStyle::Dis => Look::Dis,
         CtaStyle::Live => Look::Solid(theme::ICE),
@@ -673,6 +682,23 @@ fn brief(app: &mut NestApp, ui: &mut Ui, p: &Painter, stage: &Stage, t: &Value, 
         }
     } else {
         ghost("NO RELEASE", Look::GhostDis, fw);
+    }
+}
+
+/// The disc path field with CHECK and BROWSE.
+fn disc_field(app: &mut NestApp, ui: &mut Ui, p: &Painter, in1: (f32, f32), py: f32, acc: Color32, act: &mut Option<Act>) {
+    let (cw, bw) = (common::smbtn_width(p, "CHECK", 12.0, 14.0), common::smbtn_width(p, "BROWSE", 12.0, 14.0));
+    let browse = Rect::from_min_size(Pos2::new(in1.1 - bw, py), Vec2::new(bw, 36.0));
+    let check = Rect::from_min_size(Pos2::new(browse.min.x - 8.0 - cw, py), Vec2::new(cw, 36.0));
+    let field = Rect::from_min_max(Pos2::new(in1.0, py), Pos2::new(check.min.x - 8.0, py + 36.0));
+    if common::text_field(ui, field, &mut app.st.mis.disc_buf, "Path to .iso, .chd, or .cue disc image", "mis-disc", acc) {
+        *act = Some(Act::DiscCheck);
+    }
+    if common::smbtn(ui, check, "CHECK", false, acc, true) {
+        *act = Some(Act::DiscCheck);
+    }
+    if common::smbtn(ui, browse, "BROWSE", true, acc, true) {
+        *act = Some(Act::DiscBrowse);
     }
 }
 

@@ -53,21 +53,22 @@ fn row_visible(r: &Value, unified: bool, game: Option<&Value>) -> bool {
         return crate::ini::is_unified_row(r);
     }
     !r["games"].as_array().is_some_and(|gs| !game.is_some_and(|g| gs.contains(&g["id"])))
+        && game.is_none_or(|g| crate::ini::supports_setting(g, s(&r["key"])))
 }
 
-fn row_override<'a>(r: &'a Value, game: Option<&Value>, field: &str) -> &'a str {
+fn row_override<'a>(r: &'a Value, game: Option<&Value>, field: &str) -> &'a Value {
     game.and_then(|g| g["target"].as_str())
         .and_then(|t| r["target_overrides"].get(t))
-        .and_then(|ov| ov[field].as_str())
-        .unwrap_or_else(|| s(&r[field]))
+        .and_then(|ov| ov.get(field))
+        .unwrap_or(&r[field])
 }
 
 fn row_label<'a>(r: &'a Value, game: Option<&Value>) -> &'a str {
-    row_override(r, game, "label")
+    s(row_override(r, game, "label"))
 }
 
 fn row_help<'a>(r: &'a Value, game: Option<&Value>) -> &'a str {
-    row_override(r, game, "help")
+    s(row_override(r, game, "help"))
 }
 
 fn visible_tabs(app: &NestApp) -> Vec<Value> {
@@ -138,13 +139,13 @@ fn value_str(v: &Value) -> String {
 }
 
 /// `rowDisplayValue`.
-fn display_value(r: &Value, vals: &Value) -> String {
+fn display_value(r: &Value, vals: &Value, game: Option<&Value>) -> String {
     let raw = raw_value(vals, r);
     match r["kind"].as_str() {
         Some("choice") => r["values"]
             .as_array()
             .and_then(|vs| vs.iter().position(|v| *v == raw))
-            .and_then(|i| r["labels"][i].as_str())
+            .and_then(|i| row_override(r, game, "labels")[i].as_str())
             .map(String::from)
             .unwrap_or_else(|| value_str(&raw)),
         Some("slider") => format!("{}{}", value_str(&raw), s(&r["unit"])),
@@ -153,7 +154,11 @@ fn display_value(r: &Value, vals: &Value) -> String {
 }
 
 fn summary_value(app: &NestApp, key: &str, vals: &Value) -> String {
-    common::find_setting_row(app, key).map(|r| display_value(&r, vals)).unwrap_or_default()
+    let game = app.title_by_id(&app.set_scope);
+    if game.is_some_and(|g| !crate::ini::supports_setting(g, key)) {
+        return "--".into();
+    }
+    common::find_setting_row(app, key).map(|r| display_value(&r, vals, game)).unwrap_or_default()
 }
 
 fn start_binding(app: &mut NestApp, key: &str) {
@@ -443,7 +448,7 @@ fn main_panel(app: &mut NestApp, ui: &mut Ui, rect: Rect, acc: Color32, vtabs: &
         };
         match r["kind"].as_str() {
             Some("choice") => {
-                let label = display_value(r, &vals);
+                let label = display_value(r, &vals, game.as_ref());
                 let w = (2.0 * arr_w + 24.0 + vw(&label)).max(270.0);
                 let left = right - w;
                 arrow(left, -1);
@@ -451,7 +456,7 @@ fn main_panel(app: &mut NestApp, ui: &mut Ui, rect: Rect, acc: Color32, vtabs: &
                 arrow(right - arr_w, 1);
             }
             Some("slider") => {
-                let label = display_value(r, &vals);
+                let label = display_value(r, &vals, game.as_ref());
                 let tw = vw(&label).max(78.0);
                 let content = 2.0 * arr_w + 120.0 + tw;
                 let gap = ((270.0 - content) / 3.0).max(12.0);
@@ -571,12 +576,13 @@ fn side_column(app: &mut NestApp, ui: &mut Ui, rect: Rect, acc: Color32, vtabs: 
             ("SOUND OUTPUT", summary_value(app, "audio_mode", &vals)),
         ]
     } else {
+        let can_aspect = game.as_ref().is_none_or(|g| crate::ini::supports_setting(g, "aspect"));
         let aspect = vals["aspect"].as_str().filter(|v| !v.is_empty()).unwrap_or("4:3");
         let hdr = if vals["hdr"].as_str().unwrap_or("off") == "on" { " · HDR" } else { " · SDR" };
         [
             ("RESOLUTION", summary_value(app, "resolution", &vals)),
             ("FRAME RATE", summary_value(app, "frame_rate", &vals)),
-            ("ASPECT / HDR", format!("{aspect}{hdr}")),
+            ("ASPECT / HDR", if can_aspect { format!("{aspect}{hdr}") } else { "--".into() }),
             ("CONTROLS", summary_value(app, "controller_layout", &vals)),
         ]
     };

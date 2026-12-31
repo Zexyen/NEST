@@ -8,7 +8,7 @@
 
 # NEST — Nest Program
 
-Launcher for the PlayStation 1, PlayStation 2, PlayStation Portable, and PlayStation 3 *Armored Core* static recompilation projects. Built as a single self-contained native **Rust** binary with its own window (egui), with fonts, project icons, bundled covers, and preview music embedded directly in the executable. No browser or other runtime is needed.
+Launcher for the PlayStation 1, PlayStation 2, PlayStation Portable, PlayStation 3, and Xbox 360 *Armored Core* static recompilation projects. Built as a single self-contained native **Rust** binary with its own window (egui), with fonts, project icons, bundled covers, and preview music embedded directly in the executable. No browser or other runtime is needed.
 
 ![NEST collection screen](docs/screenshots/collection.webp)
 
@@ -33,8 +33,14 @@ Launcher for the PlayStation 1, PlayStation 2, PlayStation Portable, and PlaySta
 | <img src="assets/ui/img/phobos-icon.png" alt="Phobos icon" width="64"> | **Phobos** | Armored Core 2 | PS2 | `Zexyen/Phobos` |
 | <img src="assets/ui/img/deimos-icon.png" alt="Deimos icon" width="64"> | **Deimos** | Armored Core 2: Another Age | PS2 | `Zexyen/Deimos` |
 | <img src="assets/ui/img/layered-icon.png" alt="Layered icon" width="64"> | **Layered** | Armored Core 3 & Silent Line | PS2 | `Zexyen/Layered` |
+| <img src="assets/ui/img/open-sky-icon.png" alt="Open Sky icon" width="64"> | **Open Sky** | Armored Core: Nexus, Nine Breaker & Last Raven | PS2 | `Zexyen/Open-Sky` |
+| <img src="assets/ui/img/circuit-icon.png" alt="Circuit icon" width="64"> | **Circuit** | Armored Core: Formula Front International | PSP | `Zexyen/Circuit` |
 | <img src="assets/ui/img/lynx-icon.png" alt="Lynx icon" width="64"> | **Lynx** | Armored Core 4 & For Answer | PS3 | `Zexyen/Lynx` |
-| <img src="assets/ui/img/venide-icon.png" alt="VENIDE icon" width="64"> | **VENIDE** | Armored Core V & Verdict Day | PS3 | `Zexyen/VENIDE` |
+| <img src="assets/ui/img/venide-icon.png" alt="VENIDE icon" width="64"> | **VENIDE** | Armored Core V & Verdict Day | Xbox 360 | `Zexyen/VENIDE` |
+
+Open Sky and Circuit have no releases yet. NEST offers the download once there is one. Until then, build the port yourself and pick it with **LOCATE EXE** in Mission Briefing. For *Formula Front* you need the International disc (`ULJS-19001`), as Circuit doesn't run the others.
+
+VENIDE takes the game off the disc itself. The first launch opens its own launcher, which asks for your Xbox 360 disc image and title update. If you've already set VENIDE up on Linux, NEST finds those files. On Windows, copy `save`, `assets`, `update` and `acvd` into `games\venide\bin` in NEST's data folder. VENIDE keeps its own settings, so NEST's don't apply to it: press F9 in the game to change them.
 
 NEST's own logo and app icon live in [`docs/brand/`](docs/brand/).
 
@@ -42,8 +48,8 @@ NEST's own logo and app icon live in [`docs/brand/`](docs/brand/).
 
 - **Collection UI**: HD-collection style title selector across all 15 *Armored Core* titles (6 eras), with an AC6-inspired `MAIN SYSTEM` initialization sequence, native 16:9 / 16:10 / Ultrawide (21:9 & 32:9) scaling, full-bleed cover art, per-game accent tinting, Mission Briefing, Title screen, keyboard, mouse, and gamepad support.
 - **Per-Game Preview Music**: Smooth crossfading across 30-second faded preview tracks for all 15 titles on hover/selection, synced with Master Volume and mutable from the topbar (`scripts/prepare_music.py` trims and encodes custom tracks).
-- **Individual Port Downloads & Updates**: Checks GitHub Releases for individual recomp projects (**Phobos**, **Deimos**, **Layered**, **Lynx**, **VENIDE**, extensible via `assets/catalog.json`) over pure-Rust TLS (`rustls` + embedded Mozilla root CAs), verifies SHA-256 checksums, unpacks safely, and updates in place without touching your saves or settings.
-- **Direct Game Launch**: Launches downloaded ports directly via `--no-launcher --game <disc> --data <game_data>` (with `PS2HOST_NO_LAUNCHER=1`), skipping individual launcher windows while tracking play time, and closes the launcher automatically.
+- **Individual Port Downloads & Updates**: Checks GitHub Releases for individual recomp projects (**Phobos**, **Deimos**, **Layered**, **Open Sky**, **Circuit**, **Lynx**, **VENIDE**, extensible via `assets/catalog.json`) over pure-Rust TLS (`rustls` + embedded Mozilla root CAs), verifies SHA-256 checksums, unpacks safely, and updates in place without touching your saves or settings.
+- **Direct Game Launch**: Launches downloaded ports directly via `--no-launcher --game <disc> --data <game_data>` (or the port's own arguments from `launch_args` in the catalog, and with `PS2HOST_NO_LAUNCHER=1`), skipping individual launcher windows while tracking play time, and closes the launcher automatically.
 - **Unified Settings Platform**: Configure shared Display (resolution and aspect ratio), Audio (volume and output mode), and Mods once in **ALL GAMES** mode and sync them automatically into every installed game's `pc_settings.ini`, while configuring Controls, Keyboard bindings, Graphics, and other project-specific options per game.
 - **Initial Setup & Disc Verification**: Native file/folder pickers, pure-Rust ISO9660 / BIN+CUE / CHD v3–v5 (`zlib`, `lzma`, `zstd`, `huff`, `flac`, `cdzl`, `cdlz`, `cdzs`, `cdfl`) verification (`SYSTEM.CNF` + SHA-256 for PS2, `SYSTEM.CNF` for PS1, `PARAM.SFO` for PSP), and a shared **Disc Folder** auto-scanner.
 - **Custom Cover Art & Overrides**: Supports bundled covers and user-supplied `.png`/`.jpg`/`.webp` overrides from `<data-dir>/covers/<id>.*`, sidecar files next to disc images, or the Mission Briefing cover picker.

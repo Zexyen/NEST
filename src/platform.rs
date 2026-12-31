@@ -93,11 +93,14 @@ pub fn default_data_dir() -> PathBuf {
     if PLATFORM == "darwin" {
         return home_dir().join("Library/Application Support/NEST");
     }
-    let xdg = env::var_os("XDG_DATA_HOME")
+    xdg_data_home().join("nest-launcher")
+}
+
+pub fn xdg_data_home() -> PathBuf {
+    env::var_os("XDG_DATA_HOME")
         .filter(|s| !s.is_empty())
         .map(PathBuf::from)
-        .unwrap_or_else(|| home_dir().join(".local/share"));
-    xdg.join("nest-launcher")
+        .unwrap_or_else(|| home_dir().join(".local/share"))
 }
 
 pub fn which(name: &str) -> Option<PathBuf> {

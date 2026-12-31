@@ -122,6 +122,26 @@ pub fn is_unified_row(row: &Value) -> bool {
         && !row.get("per_game_only").and_then(Value::as_bool).unwrap_or(false)
 }
 
+/// Whether a title's port knows a setting. `supported_settings` lists the keys, a `*` at the end takes any ending.
+pub fn supports_setting(title: &Value, key: &str) -> bool {
+    title.get("supported_settings").and_then(Value::as_array).is_none_or(|keys| {
+        keys.iter()
+            .filter_map(Value::as_str)
+            .any(|k| k.strip_suffix('*').map_or(k == key, |prefix| key.starts_with(prefix)))
+    })
+}
+
+/// The values of a choice that a title's port can do, if it can't do them all.
+pub fn supported_values<'a>(title: &'a Value, key: &str) -> Option<&'a Vec<Value>> {
+    let field = match key {
+        "controller_layout" => "supported_controller_layouts",
+        "audio_mode" => "supported_audio_modes",
+        "resolution" => "supported_resolutions",
+        _ => return None,
+    };
+    title.get(field)?.as_array()
+}
+
 pub fn catalog_rows<'a>(catalog: &'a Value, platform: &str) -> BTreeMap<String, &'a Value> {
     let mut out = BTreeMap::new();
     if let Some(tabs) = catalog.get("tabs").and_then(Value::as_array) {

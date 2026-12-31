@@ -66,6 +66,7 @@ fn main_panel(app: &mut NestApp, ui: &mut Ui, p: &Painter, r: Rect, acc: Color32
     let hd_on = is_on(&vals, "hd_textures");
     let hd_scale = vals["hd_texture_scale"].as_str().filter(|v| !v.is_empty()).unwrap_or("4x").to_string();
     let on_off = |k: &str| if is_on(&vals, k) { "ON" } else { "OFF" };
+    let can = |k: &str| !locked && game.as_ref().is_none_or(|g| crate::ini::supports_setting(g, k));
 
     let (left, right) = (r.min.x + 20.0, r.max.x - 20.0);
     let mut y = r.min.y + 16.0;
@@ -73,9 +74,9 @@ fn main_panel(app: &mut NestApp, ui: &mut Ui, p: &Painter, r: Rect, acc: Color32
     common::panel_h4(p, left, right, y, "BUILT-IN ENHANCEMENTS", &aside);
     y += H4_H;
     let rows = [
-        ("hd_textures", hd_on, "HD Texture Pack (Built-in)", "Neural/edge-aware GPU upscaling with mipmaps and 16× anisotropic filtering. Press Tab in-game to compare.", on_off("hd_textures").to_string(), !locked),
-        ("hd_texture_scale", hd_scale == "4x", "HD Texture Upscale Factor", "4× gives sharpest armor and HUD detail; 2× uses less VRAM.", hd_scale.to_uppercase(), !locked && hd_on),
-        ("hd_fonts", is_on(&vals, "hd_fonts"), "HD UI Fonts", "Replaces low-resolution PS2 menu, dialogue, and HUD fonts with custom HD typography.", on_off("hd_fonts").to_string(), !locked),
+        ("hd_textures", hd_on, "HD Texture Pack (Built-in)", "Neural/edge-aware GPU upscaling with mipmaps and 16× anisotropic filtering. Press Tab in-game to compare.", on_off("hd_textures").to_string(), can("hd_textures")),
+        ("hd_texture_scale", hd_scale == "4x", "HD Texture Upscale Factor", "4× gives sharpest armor and HUD detail; 2× uses less VRAM.", hd_scale.to_uppercase(), can("hd_texture_scale") && hd_on),
+        ("hd_fonts", is_on(&vals, "hd_fonts"), "HD UI Fonts", "Replaces low-resolution PS2 menu, dialogue, and HUD fonts with custom HD typography.", on_off("hd_fonts").to_string(), can("hd_fonts")),
     ];
     let mut clicked = None;
     for (key, on, name, desc, val, enabled) in &rows {
@@ -89,7 +90,7 @@ fn main_panel(app: &mut NestApp, ui: &mut Ui, p: &Painter, r: Rect, acc: Color32
     y += H4_H;
     let tp_on = is_on(&vals, "texture_pack");
     let tp_rect = Rect::from_min_max(Pos2::new(left, y), Pos2::new(right, y + ROW_H));
-    if mod_row(ui, p, tp_rect, "texture_pack", tp_on, "Use Custom Texture Pack", "Loads replacement PNG/DDS files on top of built-in HD textures.", on_off("texture_pack"), !locked, acc) {
+    if mod_row(ui, p, tp_rect, "texture_pack", tp_on, "Use Custom Texture Pack", "Loads replacement PNG/DDS files on top of built-in HD textures.", on_off("texture_pack"), can("texture_pack"), acc) {
         clicked = Some("texture_pack");
     }
     y += ROW_H + 14.0;
@@ -187,6 +188,7 @@ fn mod_row(ui: &mut Ui, p: &Painter, r: Rect, key: &str, on: bool, name: &str, d
 /// `summarizeMods`.
 fn summarize_mods(app: &NestApp, t: &Value) -> String {
     let vals = if t["settings"]["values"].is_object() { &t["settings"]["values"] } else { &app.s["unified_settings"] };
+    let is_on = |vals: &Value, k: &str| is_on(vals, k) && crate::ini::supports_setting(t, k);
     let mut parts = Vec::new();
     if is_on(vals, "hd_textures") {
         parts.push(format!("HD {}", vals["hd_texture_scale"].as_str().filter(|v| !v.is_empty()).unwrap_or("4x")));

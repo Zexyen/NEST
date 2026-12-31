@@ -43,7 +43,7 @@
     {
       "key": "venide",
       "name": "VENIDE",
-      "plat": "PS3",
+      "plat": "X360",
       "years": "2012–2013",
       "blurb": "Scavenging a dead city around the Tower.",
       "acc": "#4d7dff"
@@ -315,11 +315,30 @@
       "abbr": "NX",
       "plat": "PS2",
       "year": 2004,
-      "status": "planned",
+      "status": "dev",
+      "target": "open-sky",
+      "install_dir": "open-sky",
+      "disc_setting": "disc_SLUS_209.86",
       "executable": "SLUS_209.86",
       "serial": "SLUS-20986",
-      "alt_executables": ["SLUS_209.87", "SLPS_253.38", "SLPS_253.39"],
+      "executable_sha256": "94293e3104f77f48e876a51ec297bfa6c8bb21b5418d56c1c9d17c212162e4b3",
+      "alt_executables": ["SLUS_210.79", "SLPS_253.38", "SLPS_253.39"],
       "icon": "/img/open-sky-icon.png",
+      "release": {
+        "github": "Zexyen/Open-Sky",
+        "name": "Open-Sky-PC",
+        "app_name": "Open Sky",
+        "binaries": {
+          "windows": ["open-sky.exe"],
+          "linux": ["open-sky", "Open-Sky-PC-linux-x64.AppImage"]
+        }
+      },
+      "launch_args": ["--disc", "{disc}", "--data", "{data}", "--window", "--gpu", "--audio", "--timeout", "315360000"],
+      "supported_settings": [
+        "resolution", "aspect", "fullscreen", "fullscreen_mode", "vsync", "vrr", "frame_pacing", "refresh_lock",
+        "hdr", "hdr_peak_nits", "hdr_paper_white", "antialiasing", "msaa", "gpu_boost", "fps_counter", "fps_detail",
+        "hd_textures", "hd_texture_scale", "texture_pack", "texture_pack_dir", "master_volume", "bind.keyboard.game.*"
+      ],
       "blurb": "As corporations race to claim newly discovered ancient technology, escalating border clashes ignite an all-out war, paired with a second disc of remastered classics.",
       "briefing": "When Mirage uncovers caches of lost pre-catastrophe technology, Navis, Crest, and Kisaragi spiral into open conflict across the surface. Introduces full dual-analog controls, booster heat management, and a two-disc campaign pairing Evolution with Revolution's reimagined classic sorties.",
       "cover": {
@@ -337,17 +356,36 @@
       "id": "nb",
       "era": "sky",
       "mission": "03D",
-      "code": "GAUNTLET",
+      "code": "OPEN SKY",
       "name": "Nine Breaker",
       "short_name": "Nine Breaker",
       "abbr": "NB",
       "plat": "PS2",
       "year": 2004,
-      "status": "planned",
+      "status": "dev",
+      "target": "open-sky",
+      "install_dir": "open-sky",
+      "disc_setting": "disc_SLUS_212.00",
       "executable": "SLUS_212.00",
       "serial": "SLUS-21200",
+      "executable_sha256": "cf12c80740970154c4ad57e1af11b2b06c006551ccb534074036ab2f6d7a70dd",
       "alt_executables": ["SLPS_254.08", "SLES_538.19"],
-      "icon": "/img/gauntlet-icon.png",
+      "icon": "/img/open-sky-icon.png",
+      "release": {
+        "github": "Zexyen/Open-Sky",
+        "name": "Open-Sky-PC",
+        "app_name": "Open Sky",
+        "binaries": {
+          "windows": ["open-sky.exe"],
+          "linux": ["open-sky", "Open-Sky-PC-linux-x64.AppImage"]
+        }
+      },
+      "launch_args": ["--disc", "{disc}", "--data", "{data}", "--window", "--gpu", "--audio", "--timeout", "315360000"],
+      "supported_settings": [
+        "resolution", "aspect", "fullscreen", "fullscreen_mode", "vsync", "vrr", "frame_pacing", "refresh_lock",
+        "hdr", "hdr_peak_nits", "hdr_paper_white", "antialiasing", "msaa", "gpu_boost", "fps_counter", "fps_detail",
+        "hd_textures", "hd_texture_scale", "texture_pack", "texture_pack_dir", "master_volume", "bind.keyboard.game.*"
+      ],
       "blurb": "Step away from corporate contracts and sharpen your piloting and AC tuning across 150 specialized training trials and a fierce Arena circuit.",
       "briefing": "Built around pure AC mastery, Nine Breaker replaces traditional corporate story missions with 150 precision training drills covering movement, heat, targeting, and combat, alongside a competitive Arena ladder designed to push your build to its limit.",
       "cover": {
@@ -372,11 +410,22 @@
       "abbr": "FF",
       "plat": "PSP",
       "year": 2005,
-      "status": "planned",
-      "executable": "ULUS-10034",
-      "serial": "ULUS-10034",
-      "alt_executables": ["ULJM-05004", "ULES-00218"],
+      "status": "dev",
+      "target": "circuit",
+      "executable": "ULJS-19001",
+      "serial": "ULJS-19001",
       "icon": "/img/circuit-icon.png",
+      "release": {
+        "github": "Zexyen/Circuit",
+        "name": "ACFF-PC",
+        "app_name": "Circuit",
+        "binaries": {
+          "windows": ["circuit.exe"],
+          "linux": ["circuit", "ACFF-PC-linux-x64.AppImage"]
+        }
+      },
+      "supported_settings": ["resolution", "fullscreen", "master_volume"],
+      "supported_resolutions": ["original", "2x", "3x", "4x", "5x", "6x"],
       "blurb": "In a world where Armored Cores compete in televised league matches, assemble and program your own AI team or take direct manual control in the arena.",
       "briefing": "Instead of corporate warfare, Armored Core combat has evolved into Formula Front: a sanctioned spectator sport pitting tuned autonomous ACs against rival teams. Fine-tune parts, balance weight and energy, program your mech's combat AI, or jump into the cockpit yourself.",
       "cover": {
@@ -395,17 +444,36 @@
       "id": "lr",
       "era": "sky",
       "mission": "03F",
-      "code": "ZERO HOUR",
+      "code": "OPEN SKY",
       "name": "Last Raven",
       "short_name": "Last Raven",
       "abbr": "LR",
       "plat": "PS2",
       "year": 2005,
-      "status": "planned",
+      "status": "dev",
+      "target": "open-sky",
+      "install_dir": "open-sky",
+      "disc_setting": "disc_SLUS_213.38",
       "executable": "SLUS_213.38",
       "serial": "SLUS-21338",
+      "executable_sha256": "a2094bee85cbdf069d1c5afee39013e3dfd8633ef19972cbf1456e284c682dea",
       "alt_executables": ["SLPS_255.44", "SLES_543.77"],
-      "icon": "/img/zero-hour-icon.png",
+      "icon": "/img/open-sky-icon.png",
+      "release": {
+        "github": "Zexyen/Open-Sky",
+        "name": "Open-Sky-PC",
+        "app_name": "Open Sky",
+        "binaries": {
+          "windows": ["open-sky.exe"],
+          "linux": ["open-sky", "Open-Sky-PC-linux-x64.AppImage"]
+        }
+      },
+      "launch_args": ["--disc", "{disc}", "--data", "{data}", "--window", "--gpu", "--audio", "--timeout", "315360000"],
+      "supported_settings": [
+        "resolution", "aspect", "fullscreen", "fullscreen_mode", "vsync", "vrr", "frame_pacing", "refresh_lock",
+        "hdr", "hdr_peak_nits", "hdr_paper_white", "antialiasing", "msaa", "gpu_boost", "fps_counter", "fps_detail",
+        "hd_textures", "hd_texture_scale", "texture_pack", "texture_pack_dir", "master_volume", "bind.keyboard.game.*"
+      ],
       "blurb": "Over twenty-four hours of collapsing alliances and a brutal war between Vertex and the Alliance, your mission choices decide which of six endings seals the Ravens' fate.",
       "briefing": "Six months after the war's devastation, the militant faction Vertex gives the unified corporate Alliance 24 hours before launching an all-out assault while rogue Pulverizers hunt every remaining pilot. Every sortie advances the clock across a branching narrative with part destruction and six endings.",
       "cover": {
@@ -502,23 +570,25 @@
       "name": "Armored Core V",
       "short_name": "Armored Core V",
       "abbr": "ACV",
-      "plat": "PS3",
+      "plat": "X360",
       "year": 2012,
-      "status": "dev",
-      "target": "ac5",
-      "executable": "BLUS-30516",
-      "serial": "BLUS-30516",
-      "alt_executables": ["BLJM-60378", "BLES-01440"],
+      "status": "playable",
+      "target": "acv",
+      "install_dir": "venide",
+      "own_setup": "",
+      "executable": "4E4D084F",
+      "serial": "4E4D084F",
       "icon": "/img/venide-icon.png",
       "release": {
         "github": "Zexyen/VENIDE",
-        "name": "AC5-PC",
-        "app_name": "VENIDE (ACV)",
+        "name": "Venide-PC",
+        "app_name": "VENIDE",
         "binaries": {
-          "windows": ["ac5.exe"],
-          "linux": ["ac5", "AC5-PC-linux-x64.AppImage"]
+          "windows": ["acv.exe"],
+          "linux": ["Venide-PC-linux-x64.AppImage"]
         }
       },
+      "launch_args": ["--acv"],
       "blurb": "In a dust-choked city ruled by the Corporation, resistance fighters deploy compact, tactical Armored Cores equipped with Recon Units and devastating Overed Weapons.",
       "briefing": "Amidst a sprawling ruined metropolis controlled by Father's authoritarian Corporation, a rebel resistance cell fights back using gritty, wall-jumping ACs built for urban warfare. Master Scan Mode, exploit elemental defenses, and uncover the secrets buried beneath the city.",
       "cover": {
@@ -539,23 +609,25 @@
       "name": "Armored Core: Verdict Day",
       "short_name": "Verdict Day",
       "abbr": "VD",
-      "plat": "PS3",
+      "plat": "X360",
       "year": 2013,
-      "status": "dev",
+      "status": "playable",
       "target": "acvd",
-      "executable": "BLUS-31194",
-      "serial": "BLUS-31194",
-      "alt_executables": ["BLJM-61014", "BLJM-61020", "BLES-01898"],
+      "install_dir": "venide",
+      "own_setup": "acvd",
+      "executable": "4E4D0864",
+      "serial": "4E4D0864",
       "icon": "/img/venide-icon.png",
       "release": {
         "github": "Zexyen/VENIDE",
-        "name": "ACVD-PC",
-        "app_name": "VENIDE (Verdict Day)",
+        "name": "Venide-PC",
+        "app_name": "VENIDE",
         "binaries": {
           "windows": ["acvd.exe"],
-          "linux": ["acvd", "ACVD-PC-linux-x64.AppImage"]
+          "linux": ["Venide-PC-linux-x64.AppImage"]
         }
       },
+      "launch_args": ["--acvd"],
       "blurb": "A century later, three superpower factions wage a perpetual resource war around ancient Towers while lone mercenaries and customizable UNAC squadmates fight for survival.",
       "briefing": "Long after the fall of the City, Venide, Sirius, and the Evergreen Family clash over mysterious Towers housing lost technology. Deploy alongside programmable autonomous UNACs, face the enigmatic Reaper Squad, and uncover the truth behind the Towers.",
       "cover": {
