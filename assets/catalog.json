@@ -322,7 +322,7 @@
       "executable": "SLUS_209.86",
       "serial": "SLUS-20986",
       "executable_sha256": "94293e3104f77f48e876a51ec297bfa6c8bb21b5418d56c1c9d17c212162e4b3",
-      "alt_executables": ["SLUS_210.79", "SLPS_253.38", "SLPS_253.39"],
+      "alt_executables": ["SLPS_253.38"],
       "icon": "/img/open-sky-icon.png",
       "release": {
         "github": "Zexyen/Open-Sky",
@@ -343,6 +343,53 @@
       "briefing": "When Mirage uncovers caches of lost pre-catastrophe technology, Navis, Crest, and Kisaragi spiral into open conflict across the surface. Introduces full dual-analog controls, booster heat management, and a two-disc campaign pairing Evolution with Revolution's reimagined classic sorties.",
       "cover": {
         "sub": "NEXUS",
+        "bg": ["#060918", "#18265a"],
+        "acc": "#f2e14a",
+        "scene": "nexus",
+        "mech": {"type": "quad", "weapon": "bazooka", "back": "cannon"},
+        "seed": 81,
+        "mechY": 0.46,
+        "titlePos": "bottom"
+      }
+    },
+    {
+      "id": "nxr",
+      "era": "sky",
+      "mission": "03C+",
+      "code": "OPEN SKY",
+      "name": "Nexus Revolution",
+      "short_name": "Revolution",
+      "abbr": "NXR",
+      "plat": "PS2",
+      "year": 2004,
+      "status": "dev",
+      "target": "open-sky",
+      "install_dir": "open-sky",
+      "disc_setting": "disc_SLUS_210.79",
+      "executable": "SLUS_210.79",
+      "serial": "SLUS-21079",
+      "executable_sha256": "94293e3104f77f48e876a51ec297bfa6c8bb21b5418d56c1c9d17c212162e4b3",
+      "alt_executables": ["SLPS_253.39"],
+      "icon": "/img/open-sky-icon.png",
+      "release": {
+        "github": "Zexyen/Open-Sky",
+        "name": "Open-Sky",
+        "app_name": "Open Sky",
+        "binaries": {
+          "windows": ["open-sky.exe"],
+          "linux": ["open-sky", "Open-Sky-linux-x64.AppImage"]
+        }
+      },
+      "launch_args": ["--disc", "{disc}", "--data", "{data}", "--window", "--gpu", "--audio", "--timeout", "315360000"],
+      "supported_settings": [
+        "resolution", "aspect", "fullscreen", "fullscreen_mode", "vsync", "vrr", "frame_pacing", "refresh_lock",
+        "hdr", "hdr_peak_nits", "hdr_paper_white", "antialiasing", "msaa", "gpu_boost", "fps_counter", "fps_detail",
+        "hd_textures", "hd_texture_scale", "texture_pack", "texture_pack_dir", "master_volume", "bind.keyboard.game.*"
+      ],
+      "blurb": "The second Nexus disc: classic Armored Core sorties, remade with the Nexus engine.",
+      "briefing": "Disc 2 of Nexus. Revisits sorties from the earlier games, rebuilt with Nexus controls and heat management, and runs as its own campaign alongside Evolution.",
+      "cover": {
+        "sub": "REVOLUTION",
         "bg": ["#060918", "#18265a"],
         "acc": "#f2e14a",
         "scene": "nexus",
