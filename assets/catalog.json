@@ -326,11 +326,11 @@
       "icon": "/img/open-sky-icon.png",
       "release": {
         "github": "Zexyen/Open-Sky",
-        "name": "Open-Sky-PC",
+        "name": "Open-Sky",
         "app_name": "Open Sky",
         "binaries": {
           "windows": ["open-sky.exe"],
-          "linux": ["open-sky", "Open-Sky-PC-linux-x64.AppImage"]
+          "linux": ["open-sky", "Open-Sky-linux-x64.AppImage"]
         }
       },
       "launch_args": ["--disc", "{disc}", "--data", "{data}", "--window", "--gpu", "--audio", "--timeout", "315360000"],
@@ -373,11 +373,11 @@
       "icon": "/img/open-sky-icon.png",
       "release": {
         "github": "Zexyen/Open-Sky",
-        "name": "Open-Sky-PC",
+        "name": "Open-Sky",
         "app_name": "Open Sky",
         "binaries": {
           "windows": ["open-sky.exe"],
-          "linux": ["open-sky", "Open-Sky-PC-linux-x64.AppImage"]
+          "linux": ["open-sky", "Open-Sky-linux-x64.AppImage"]
         }
       },
       "launch_args": ["--disc", "{disc}", "--data", "{data}", "--window", "--gpu", "--audio", "--timeout", "315360000"],
@@ -461,11 +461,11 @@
       "icon": "/img/open-sky-icon.png",
       "release": {
         "github": "Zexyen/Open-Sky",
-        "name": "Open-Sky-PC",
+        "name": "Open-Sky",
         "app_name": "Open Sky",
         "binaries": {
           "windows": ["open-sky.exe"],
-          "linux": ["open-sky", "Open-Sky-PC-linux-x64.AppImage"]
+          "linux": ["open-sky", "Open-Sky-linux-x64.AppImage"]
         }
       },
       "launch_args": ["--disc", "{disc}", "--data", "{data}", "--window", "--gpu", "--audio", "--timeout", "315360000"],

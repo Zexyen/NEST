@@ -1520,6 +1520,10 @@ fn test_open_sky_and_circuit_launch_and_settings() {
     let launcher = NestLauncher::new(Some(tmp.path().to_path_buf())).unwrap();
     let marker = tmp.path().join("args.txt");
 
+    // as the files of Open Sky v0.1 are named
+    let name = launcher.titles_by_id["nx"]["release"]["name"].as_str().unwrap();
+    assert_eq!(releases::preferred_asset_names(name, "v0.1", "linux")[0], "Open-Sky-0.1-linux-x64.tar.gz");
+
     fake_port(&launcher.game_bin_dir("nx").join("open-sky"), &marker);
     let data = launcher.game_data_dir("nx").to_string_lossy().into_owned();
     for game in ["nx", "nb", "lr"] {
@@ -1598,7 +1602,7 @@ fn test_ports_in_development_unlock_once_available() {
     use crate::gui::screens::common::{primary_action_for, Primary};
     let mut t = json!({ "status": "dev", "installed": false, "disc": { "status": "missing" }, "download": { "busy": false, "asset_name": null } });
     assert_eq!(primary_action_for(&t).0, Primary::Disabled);
-    t["download"]["asset_name"] = json!("Open-Sky-PC-0.1-linux-x64.AppImage");
+    t["download"]["asset_name"] = json!("Open-Sky-0.1-linux-x64.AppImage");
     assert_eq!(primary_action_for(&t).0, Primary::Install);
     t["installed"] = json!(true);
     assert_eq!(primary_action_for(&t).0, Primary::Disc);
