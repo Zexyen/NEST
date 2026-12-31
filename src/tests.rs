@@ -877,21 +877,21 @@ fn test_api_state_covers_and_music() {
 
     let state = api::dispatch(&launcher, "state", &json!({})).unwrap();
     let titles = state["titles"].as_array().unwrap();
-    assert_eq!(titles.len(), 15);
+    assert_eq!(titles.len(), 16);
     assert_eq!(state["eras"].as_array().unwrap().len(), 6);
     assert_eq!(state["summary"]["playable"], 6);
     assert_eq!(titles.iter().find(|t| t["id"] == "ac2").unwrap()["has_custom_cover"], false);
     assert_eq!(api::dispatch(&launcher, "nope", &json!({})).unwrap_err().status, 404);
 
-    let all = ["ac1", "pp", "moa", "ac2", "aa", "ac3", "sl", "nx", "nb", "ff", "lr", "ac4", "fa", "ac5", "vd"];
+    let all = ["ac1", "pp", "moa", "ac2", "aa", "ac3", "sl", "nx", "nxr", "nb", "ff", "lr", "ac4", "fa", "ac5", "vd"];
     for gid in all {
         let entry = titles.iter().find(|t| t["id"] == gid).unwrap();
         assert!(entry["music_url"].as_str().is_some(), "{gid}");
-        // All 15 embedded preview tracks are Ogg.
+        // All 16 embedded preview tracks are Ogg.
         assert!(api::music_bytes(&launcher, gid).unwrap().starts_with(b"OggS"), "{gid}");
     }
 
-    // Override cover in data_dir/covers wins; the other 14 titles use bundled WebP covers.
+    // Override cover in data_dir/covers wins; the other 15 titles use bundled WebP covers.
     assert_eq!(api::cover_bytes(&launcher, "ac2").unwrap(), b"\x89PNG\r\n\x1a\nFAKEPNG");
     for gid in all.iter().filter(|g| **g != "ac2") {
         let entry = titles.iter().find(|t| t["id"] == *gid).unwrap();
@@ -910,6 +910,7 @@ fn test_api_state_covers_and_music() {
         ("ac3", "layered-icon"),
         ("sl", "layered-icon"),
         ("nx", "open-sky-icon"),
+        ("nxr", "open-sky-icon"),
         ("nb", "open-sky-icon"),
         ("ff", "circuit-icon"),
         ("lr", "open-sky-icon"),
@@ -1526,7 +1527,7 @@ fn test_open_sky_and_circuit_launch_and_settings() {
 
     fake_port(&launcher.game_bin_dir("nx").join("open-sky"), &marker);
     let data = launcher.game_data_dir("nx").to_string_lossy().into_owned();
-    for game in ["nx", "nb", "lr"] {
+    for game in ["nx", "nxr", "nb", "lr"] {
         // a space, as the names of disc dumps have them
         let disc = tmp.path().join(format!("Armored Core {game}.iso"));
         verified_disc(&launcher, game, &disc);
@@ -1577,7 +1578,7 @@ fn test_open_sky_and_circuit_launch_and_settings() {
 }
 
 #[test]
-fn test_scan_prefers_the_first_nexus_disc() {
+fn test_scan_matches_each_nexus_disc_to_its_own_title() {
     let tmp = TempDir::new("nexus");
     let mut launcher = NestLauncher::new(Some(tmp.path().join("data"))).unwrap();
     // the discs made here can't have the real executable
@@ -1586,14 +1587,14 @@ fn test_scan_prefers_the_first_nexus_disc() {
     }
     let discs = tmp.path().join("discs");
     fs::create_dir_all(&discs).unwrap();
-    // scanned by name, so once with each disc first
-    for (evolution, revolution) in [("a.iso", "b.iso"), ("b.iso", "a.iso")] {
-        for (name, boot) in [(evolution, "SLUS_209.86"), (revolution, "SLUS_210.79")] {
-            let cnf = format!("BOOT2 = cdrom0:\\{boot};1\r\n");
-            fs::write(discs.join(name), build_synthetic_iso(&[("SYSTEM.CNF;1", cnf.as_bytes()), (&format!("{boot};1"), b"ELF")])).unwrap();
-        }
-        let scan = launcher.scan_disc_folder(&json!({ "path": discs.to_string_lossy() })).unwrap();
-        assert_eq!(scan["matched"][0]["path"], json!(discs.join(evolution).to_string_lossy()), "{scan}");
+    for (name, boot) in [("a.iso", "SLUS_209.86"), ("b.iso", "SLUS_210.79")] {
+        let cnf = format!("BOOT2 = cdrom0:\\{boot};1\r\n");
+        fs::write(discs.join(name), build_synthetic_iso(&[("SYSTEM.CNF;1", cnf.as_bytes()), (&format!("{boot};1"), b"ELF")])).unwrap();
+    }
+    let scan = launcher.scan_disc_folder(&json!({ "path": discs.to_string_lossy() })).unwrap();
+    for (game, name) in [("nx", "a.iso"), ("nxr", "b.iso")] {
+        let found = scan["matched"].as_array().unwrap().iter().find(|m| m["game"] == game).unwrap();
+        assert_eq!(found["path"], json!(discs.join(name).to_string_lossy()), "{scan}");
     }
 }
 

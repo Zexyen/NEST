@@ -1939,7 +1939,7 @@ impl NestLauncher {
             let tid = title.get("id").and_then(Value::as_str).unwrap_or("");
             let name = title.get("name").and_then(Value::as_str).unwrap_or(tid);
             let main_disc = title.get("executable").and_then(Value::as_str).unwrap_or("");
-            // Nexus has two discs, and its campaign is on the first one
+            // with two regions of a game in the folder, keep the one the catalog is built around
             if boot != main_disc && matched_by_id.get(tid).is_some_and(|m| m["boot"] == main_disc) {
                 continue;
             }

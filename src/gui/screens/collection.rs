@@ -544,7 +544,7 @@ fn list(app: &mut NestApp, ui: &mut Ui, p: &Painter, stage: &Stage, acc: Color32
     let eras = app.s["eras"].as_array().cloned().unwrap_or_default();
     let titles = app.titles().to_vec();
     let eh = 12.0 * RAJ_LH;
-    let row_h = 37.0;
+    let row_h = 36.0;
 
     struct EraLayout {
         ei: usize,
