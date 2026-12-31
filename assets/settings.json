@@ -20,7 +20,13 @@
             "Match the screen"
           ],
           "default": "original",
-          "help": "Internal resolution the game is rendered at. Higher is sharper and costs more GPU; 6x is 4K."
+          "help": "Internal resolution the game is rendered at. Higher is sharper and costs more GPU; 6x is 4K.",
+          "target_overrides": {
+            "circuit": {
+              "labels": ["1x (480x272)", "2x (960x544)", "3x (1440x816)", "4x (1920x1088)", "5x (2400x1360)", "6x (2880x1632)"],
+              "help": "Internal resolution the game is rendered at. Higher is sharper and costs more GPU; 4x matches a 1080p screen."
+            }
+          }
         },
         {
           "key": "frame_rate",
@@ -444,7 +450,8 @@
             "layered": {
               "label": "Up",
               "help": "The key that presses Up on the D-pad, in both games."
-            }
+            },
+            "open-sky": {"label": "Up", "help": "The key that presses Up on the D-pad."}
           }
         },
         {
@@ -457,7 +464,8 @@
             "layered": {
               "label": "Down",
               "help": "The key that presses Down on the D-pad, in both games."
-            }
+            },
+            "open-sky": {"label": "Down", "help": "The key that presses Down on the D-pad."}
           }
         },
         {
@@ -470,7 +478,8 @@
             "layered": {
               "label": "Left",
               "help": "The key that presses Left on the D-pad, in both games."
-            }
+            },
+            "open-sky": {"label": "Left", "help": "The key that presses Left on the D-pad."}
           }
         },
         {
@@ -483,7 +492,8 @@
             "layered": {
               "label": "Right",
               "help": "The key that presses Right on the D-pad, in both games."
-            }
+            },
+            "open-sky": {"label": "Right", "help": "The key that presses Right on the D-pad."}
           }
         },
         {
@@ -496,7 +506,8 @@
             "layered": {
               "label": "Cross",
               "help": "The key that presses Cross on the virtual controller, in both games."
-            }
+            },
+            "open-sky": {"label": "Cross", "help": "The key that presses Cross on the virtual controller."}
           }
         },
         {
@@ -509,7 +520,8 @@
             "layered": {
               "label": "Circle",
               "help": "The key that presses Circle on the virtual controller, in both games."
-            }
+            },
+            "open-sky": {"label": "Circle", "help": "The key that presses Circle on the virtual controller."}
           }
         },
         {
@@ -522,7 +534,8 @@
             "layered": {
               "label": "Square",
               "help": "The key that presses Square on the virtual controller, in both games."
-            }
+            },
+            "open-sky": {"label": "Square", "help": "The key that presses Square on the virtual controller."}
           }
         },
         {
@@ -535,7 +548,8 @@
             "layered": {
               "label": "Triangle",
               "help": "The key that presses Triangle on the virtual controller, in both games."
-            }
+            },
+            "open-sky": {"label": "Triangle", "help": "The key that presses Triangle on the virtual controller."}
           }
         },
         {
@@ -548,7 +562,8 @@
             "layered": {
               "label": "L1",
               "help": "The key that presses L1 on the virtual controller, in both games."
-            }
+            },
+            "open-sky": {"label": "L1", "help": "The key that presses L1 on the virtual controller."}
           }
         },
         {
@@ -561,7 +576,8 @@
             "layered": {
               "label": "R1",
               "help": "The key that presses R1 on the virtual controller, in both games."
-            }
+            },
+            "open-sky": {"label": "R1", "help": "The key that presses R1 on the virtual controller."}
           }
         },
         {
@@ -574,7 +590,8 @@
             "layered": {
               "label": "L2",
               "help": "The key that presses L2 on the virtual controller, in both games."
-            }
+            },
+            "open-sky": {"label": "L2", "help": "The key that presses L2 on the virtual controller."}
           }
         },
         {
@@ -587,7 +604,8 @@
             "layered": {
               "label": "R2",
               "help": "The key that presses R2 on the virtual controller, in both games."
-            }
+            },
+            "open-sky": {"label": "R2", "help": "The key that presses R2 on the virtual controller."}
           }
         },
         {
@@ -600,7 +618,8 @@
             "layered": {
               "label": "L3",
               "help": "The key that presses L3 on the virtual controller, in both games."
-            }
+            },
+            "open-sky": {"label": "L3", "help": "The key that presses L3 on the virtual controller."}
           }
         },
         {
@@ -613,7 +632,8 @@
             "layered": {
               "label": "R3",
               "help": "The key that presses R3 on the virtual controller, in both games."
-            }
+            },
+            "open-sky": {"label": "R3", "help": "The key that presses R3 on the virtual controller."}
           }
         },
         {
@@ -626,7 +646,8 @@
             "layered": {
               "label": "Start",
               "help": "The key that presses Start on the virtual controller, in both games."
-            }
+            },
+            "open-sky": {"label": "Start", "help": "The key that presses Start on the virtual controller."}
           }
         },
         {
@@ -639,7 +660,8 @@
             "layered": {
               "label": "Select",
               "help": "The key that presses Select on the virtual controller, in both games."
-            }
+            },
+            "open-sky": {"label": "Select", "help": "The key that presses Select on the virtual controller."}
           }
         },
         {

@@ -528,6 +528,29 @@ impl NestLauncher {
         self.game_data_dir(game_id).join("texture pack")
     }
 
+    /// Where a port that takes the game off the disc itself (VENIDE) keeps its files and saves, and whether it has
+    /// everything to start. It looks beside and above its program first, and an AppImage uses the user's data folder.
+    fn own_setup(&self, cfg: &Value, game_id: &str) -> Option<(PathBuf, bool)> {
+        let title = self.titles_by_id.get(game_id)?;
+        let sub = title.get("own_setup")?.as_str()?;
+        let exe = self
+            .find_game_exe_with_cfg(cfg, game_id)
+            .unwrap_or_else(|| self.game_bin_dir(game_id).join("none"));
+        let home = if platform::PLATFORM == "windows" {
+            exe.parent()?.to_path_buf()
+        } else {
+            platform::xdg_data_home().join(title.get("install_dir")?.as_str()?)
+        };
+        let dir = exe
+            .ancestors()
+            .skip(1)
+            .map(|above| above.join(sub))
+            .find(|dir| dir.join("assets/default.xex").is_file())
+            .unwrap_or_else(|| home.join(sub));
+        let ready = ["default.xex", "default.xexp"].iter().all(|f| dir.join("assets").join(f).is_file());
+        Some((dir, ready))
+    }
+
     // -- cover / music discovery (user overrides > data_dir > disc sidecar > embedded)
 
     pub fn find_cover_file(&self, game_id: &str) -> Option<PathBuf> {
@@ -614,6 +637,22 @@ impl NestLauncher {
         let title = self.require_title(Some(game_id))?;
         let (path_opt, key_opt) = {
             let inner = self.inner.lock().unwrap();
+            if let Some((_, ready)) = self.own_setup(&inner.config, game_id) {
+                let app_name = title["release"]["app_name"].as_str().unwrap_or(game_id);
+                return Ok(DiscCheck {
+                    path: None,
+                    status: if ready { "verified" } else { "first_run" }.into(),
+                    size: None,
+                    boot: title.get("serial").and_then(Value::as_str).filter(|_| ready).map(String::from),
+                    region: None,
+                    sha256: None,
+                    message: if ready {
+                        format!("{app_name} has this game's files, so it doesn't need the disc image any more.")
+                    } else {
+                        format!("{app_name} asks for your Xbox 360 disc image (.iso) and title update when you launch it.")
+                    },
+                });
+            }
             let mut p = Self::get_game_cfg(&inner.config, game_id)
                 .and_then(|g| g.get("disc_path"))
                 .and_then(Value::as_str)
@@ -763,19 +802,18 @@ impl NestLauncher {
                 return None;
             }
         }
-        if key == "audio_mode" {
-            if let Some(sup) = title.get("supported_audio_modes").and_then(Value::as_array) {
-                if !sup.iter().any(|v| v.as_str() == Some(value)) {
-                    return Some("stereo".into());
-                }
-            }
+        if !ini::supports_setting(title, key) {
+            return None;
+        }
+        if ini::supported_values(title, key).is_some_and(|sup| !sup.iter().any(|v| v.as_str() == Some(value))) {
+            return Some(if key == "audio_mode" { "stereo" } else { "4x" }.into());
         }
         Some(value.to_string())
     }
 
     fn sync_game_ini_locked(&self, inner: &mut Inner, game_id: &str) -> Result<bool, ApiError> {
         let title = self.require_title(Some(game_id))?;
-        if !title.get("release").is_some_and(|v| !v.is_null()) {
+        if !title.get("release").is_some_and(|v| !v.is_null()) || title.get("own_setup").is_some() {
             return Ok(false);
         }
         if self.running_install_sibling_locked(inner, game_id).is_some() {
@@ -982,37 +1020,20 @@ impl NestLauncher {
         let rows = ini::catalog_rows(&self.settings_catalog, platform::PLATFORM);
         let row = rows[key];
         if value.is_some_and(|v| !v.is_null()) {
-            if let Some(games) = row.get("games").and_then(Value::as_array) {
-                if !games.iter().any(|g| g.as_str() == Some(game_id)) {
-                    return Err(ApiError::new(
-                        400,
-                        format!("{name} does not support setting '{key}'."),
-                    ));
-                }
+            let games = row.get("games").and_then(Value::as_array);
+            if games.is_some_and(|games| !games.iter().any(|g| g.as_str() == Some(game_id)))
+                || !ini::supports_setting(&title, key)
+            {
+                return Err(ApiError::new(
+                    400,
+                    format!("{name} does not support setting '{key}'."),
+                ));
             }
         }
-        if key == "controller_layout" {
-            if let Some(vs) = value.and_then(Value::as_str) {
-                if let Some(sup) = title.get("supported_controller_layouts").and_then(Value::as_array) {
-                    if !sup.iter().any(|v| v.as_str() == Some(vs)) {
-                        return Err(ApiError::new(
-                            400,
-                            format!("{name} does not support controller layout '{vs}'."),
-                        ));
-                    }
-                }
-            }
-        }
-        if key == "audio_mode" {
-            if let Some(vs) = value.and_then(Value::as_str) {
-                if let Some(sup) = title.get("supported_audio_modes").and_then(Value::as_array) {
-                    if !sup.iter().any(|v| v.as_str() == Some(vs)) {
-                        return Err(ApiError::new(
-                            400,
-                            format!("{name} does not support audio output mode '{vs}'."),
-                        ));
-                    }
-                }
+        if let (Some(vs), Some(sup)) = (value.and_then(Value::as_str), ini::supported_values(&title, key)) {
+            if !sup.iter().any(|v| v.as_str() == Some(vs)) {
+                let label = row.get("label").and_then(Value::as_str).unwrap_or(key).to_lowercase();
+                return Err(ApiError::new(400, format!("{name} does not support {label} '{vs}'.")));
             }
         }
         let mut inner = self.inner.lock().unwrap();
@@ -1725,6 +1746,7 @@ impl NestLauncher {
         let title = self.require_title(game_id)?;
         let game_id = game_id.unwrap();
         let name = title.get("name").and_then(Value::as_str).unwrap_or(game_id);
+        Self::require_disc_choice(&title)?;
         if raw_path.trim().is_empty() {
             return Err(ApiError::new(400, "Give the path of a disc image."));
         }
@@ -1762,9 +1784,18 @@ impl NestLauncher {
         Ok(json!({ "game": game_id, "disc": info }))
     }
 
+    fn require_disc_choice(title: &Value) -> Result<(), ApiError> {
+        if title.get("own_setup").is_none() {
+            return Ok(());
+        }
+        let app_name = title["release"]["app_name"].as_str().unwrap_or("The port");
+        Err(ApiError::new(400, format!("{app_name} asks for the disc image itself, the first time you launch it.")))
+    }
+
     pub fn browse_disc(&self, body: &Value) -> Result<Value, ApiError> {
         let game_id = body.get("game").and_then(Value::as_str);
         let title = self.require_title(game_id)?;
+        Self::require_disc_choice(&title)?;
         let name = title.get("name").and_then(Value::as_str).unwrap_or("game");
         let picked = platform::pick_file(&format!("Choose your {name} disc image"), "disc");
         Ok(json!({ "path": picked }))
@@ -1907,6 +1938,11 @@ impl NestLauncher {
             };
             let tid = title.get("id").and_then(Value::as_str).unwrap_or("");
             let name = title.get("name").and_then(Value::as_str).unwrap_or(tid);
+            let main_disc = title.get("executable").and_then(Value::as_str).unwrap_or("");
+            // Nexus has two discs, and its campaign is on the first one
+            if boot != main_disc && matched_by_id.get(tid).is_some_and(|m| m["boot"] == main_disc) {
+                continue;
+            }
             {
                 let mut inner = self.inner.lock().unwrap();
                 if self.running_install_sibling_locked(&mut inner, tid).is_some() {
@@ -2091,7 +2127,8 @@ impl NestLauncher {
         };
 
         let disc_info = self.game_disc(gid)?;
-        if disc_info.status != "verified" {
+        let first_run = disc_info.status == "first_run";
+        if disc_info.status != "verified" && !first_run {
             return Err(ApiError::new(409, "Choose a verified disc image first."));
         }
         let disc_path = disc_info.path.unwrap_or_default();
@@ -2104,8 +2141,9 @@ impl NestLauncher {
         let ini_path = self.game_settings_path(gid);
         let mut values = ini::read_settings(&ini_path);
         let disc_key = Self::disc_setting_key(&title);
-        if values.get(&disc_key).map(String::as_str) != Some(disc_path.as_str())
-            || values.get("update_check").map(String::as_str) != Some("off")
+        if title.get("own_setup").is_none()
+            && (values.get(&disc_key).map(String::as_str) != Some(disc_path.as_str())
+                || values.get("update_check").map(String::as_str) != Some("off"))
         {
             values.insert(disc_key, disc_path.clone());
             values.insert("update_check".into(), "off".into());
@@ -2114,7 +2152,20 @@ impl NestLauncher {
         }
 
         let cwd = exe.parent().unwrap_or_else(|| Path::new("."));
-        let args = if let Some(lt) = title.get("launch_title").and_then(Value::as_str) {
+        let args = if first_run {
+            // without arguments the port opens its own launcher, which does the setup
+            Vec::new()
+        } else if let Some(custom) = title.get("launch_args").and_then(Value::as_array) {
+            custom
+                .iter()
+                .filter_map(Value::as_str)
+                .map(|arg| match arg {
+                    "{disc}" => disc_path.clone(),
+                    "{data}" => data_dir.to_string_lossy().into_owned(),
+                    _ => arg.to_string(),
+                })
+                .collect()
+        } else if let Some(lt) = title.get("launch_title").and_then(Value::as_str) {
             vec![
                 "--no-launcher".to_string(),
                 "--title".to_string(),
@@ -2148,14 +2199,16 @@ impl NestLauncher {
         let what = body.get("what").and_then(Value::as_str).unwrap_or("");
         let title = self.require_title(game_id)?;
         let gid = game_id.unwrap();
-        let data_dir = self.game_data_dir(gid);
+        let own_dir = self.own_setup(&self.inner.lock().unwrap().config, gid).map(|(dir, _)| dir);
+        let saves = if own_dir.is_some() { "save" } else { "memcard" };
+        let data_dir = own_dir.unwrap_or_else(|| self.game_data_dir(gid));
         let path = match what {
             "data" => {
                 let _ = fs::create_dir_all(&data_dir);
                 data_dir
             }
             "saves" => {
-                let p = data_dir.join("memcard");
+                let p = data_dir.join(saves);
                 let _ = fs::create_dir_all(&p);
                 p
             }
@@ -2310,7 +2363,7 @@ impl NestLauncher {
             })
         });
 
-        let ready = has_release && installed && disc_info.status == "verified" && !dl.busy && !install_running;
+        let ready = has_release && installed && matches!(disc_info.status.as_str(), "verified" | "first_run") && !dl.busy && !install_running;
         let release_url = latest
             .map(|l| l.page_url.clone())
             .filter(|s| !s.is_empty())

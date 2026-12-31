@@ -59,9 +59,14 @@ pub fn era_of(app: &NestApp, key: &str) -> Value {
         .unwrap_or_else(|| json!({ "key": key, "name": key.to_uppercase(), "acc": "#3fb4ff", "plat": "", "years": "" }))
 }
 
-/// `playableTitles`: titles with a release (the ones that have settings).
+/// Whether NEST has settings for a title: it has a port, and that doesn't keep its own like VENIDE does.
+pub fn has_settings(t: &Value) -> bool {
+    !t["release"].is_null() && t["own_setup"].is_null()
+}
+
+/// `playableTitles`: the titles that have settings.
 pub fn playable_titles(app: &NestApp) -> Vec<Value> {
-    app.titles().iter().filter(|t| !t["release"].is_null()).cloned().collect()
+    app.titles().iter().filter(|t| has_settings(t)).cloned().collect()
 }
 
 /// `jumpEra`: select the first title of the previous/next era.
@@ -95,10 +100,10 @@ pub fn scope_title(app: &NestApp) -> Value {
 /// Settings scope for the selected game (`cur.release ? cur.id : "unified"`).
 pub fn scope_for_cur(app: &NestApp) -> String {
     let t = app.cur();
-    if t["release"].is_null() {
-        "unified".into()
-    } else {
+    if has_settings(t) {
         s(&t["id"]).into()
+    } else {
+        "unified".into()
     }
 }
 
@@ -123,9 +128,17 @@ pub enum CtaStyle {
     Warn,
 }
 
+/// Whether there's something to play or download. A port in development counts once it has a release for this
+/// system, or a local build was picked with LOCATE EXE.
+fn available(t: &Value) -> bool {
+    let dl = &t["download"];
+    t["status"] == "playable"
+        || (t["status"] == "dev" && (t["installed"] == true || dl["busy"] == true || !dl["asset_name"].is_null()))
+}
+
 /// `primaryActionFor`.
 pub fn primary_action_for(t: &Value) -> (Primary, String, CtaStyle) {
-    if t["status"] != "playable" {
+    if !available(t) {
         let lbl = if t["status"] == "dev" { "IN DEVELOPMENT" } else { "NOT YET RECOMPILED" };
         return (Primary::Disabled, lbl.into(), CtaStyle::Dis);
     }
@@ -139,6 +152,9 @@ pub fn primary_action_for(t: &Value) -> (Primary, String, CtaStyle) {
         let app = t["release"]["app_name"].as_str().or(t["code"].as_str()).unwrap_or("");
         return (Primary::Install, format!("⬇ DOWNLOAD {}", app.to_uppercase()), CtaStyle::Plain);
     }
+    if t["disc"]["status"] == "first_run" {
+        return (Primary::Play, "▶ SET UP".into(), CtaStyle::Plain);
+    }
     if t["disc"]["status"] != "verified" {
         return (Primary::Disc, "◎ SELECT DISC IMAGE".into(), CtaStyle::Warn);
     }
@@ -149,7 +165,7 @@ pub fn primary_action_for(t: &Value) -> (Primary, String, CtaStyle) {
 pub fn readiness_line(t: &Value) -> (&'static str, String) {
     let disc = &t["disc"];
     let dl = &t["download"];
-    if t["status"] != "playable" {
+    if !available(t) {
         if disc["status"] == "verified" {
             return ("ok", format!("Disc verified ({}). Slot reserved for future recomp.", s(&disc["boot"])));
         }
@@ -319,13 +335,8 @@ pub fn step_setting(app: &mut NestApp, key: &str, dir: i32) {
     match r["kind"].as_str() {
         Some("choice") => {
             let mut options: Vec<String> = r["values"].as_array().map(|v| v.iter().map(|x| s(x).to_string()).collect()).unwrap_or_default();
-            if key == "controller_layout" && app.set_scope != "unified" {
-                if let Some(sup) = app.title_by_id(&app.set_scope).and_then(|g| g["supported_controller_layouts"].as_array()) {
-                    options.retain(|o| sup.iter().any(|v| v == o.as_str()));
-                }
-            }
-            if key == "audio_mode" && app.set_scope != "unified" {
-                if let Some(sup) = app.title_by_id(&app.set_scope).and_then(|g| g["supported_audio_modes"].as_array()) {
+            if app.set_scope != "unified" {
+                if let Some(sup) = app.title_by_id(&app.set_scope).and_then(|g| crate::ini::supported_values(g, key)) {
                     options.retain(|o| sup.iter().any(|v| v == o.as_str()));
                 }
             }
@@ -442,6 +453,7 @@ pub fn plat_color(plat: &str) -> Color32 {
         "PS2" => hex(0x5fa8ff),
         "PSP" => hex(0xd7dee6),
         "PS3" => hex(0xa87bff),
+        "X360" => hex(0x9bd03f),
         _ => theme::DIM,
     }
 }
@@ -452,7 +464,8 @@ pub fn plat_ar(plat: &str) -> f32 {
         "PS1" => 1.0,
         "PS2" => 300.0 / 424.0,
         "PSP" => 300.0 / 510.0,
-        "PS3" => 300.0 / 348.0,
+        // VENIDE's covers are the PS3 ones
+        "PS3" | "X360" => 300.0 / 348.0,
         _ => 0.7,
     }
 }
