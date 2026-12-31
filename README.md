@@ -38,7 +38,7 @@ Launcher for the PlayStation 1, PlayStation 2, PlayStation Portable, PlayStation
 | <img src="assets/ui/img/lynx-icon.png" alt="Lynx icon" width="64"> | **Lynx** | Armored Core 4 & For Answer | PS3 | `Zexyen/Lynx` |
 | <img src="assets/ui/img/venide-icon.png" alt="VENIDE icon" width="64"> | **VENIDE** | Armored Core V & Verdict Day | Xbox 360 | `Zexyen/VENIDE` |
 
-Open Sky and Circuit have no releases yet. NEST offers the download once there is one. Until then, build the port yourself and pick it with **LOCATE EXE** in Mission Briefing. For *Formula Front* you need the International disc (`ULJS-19001`), as Circuit doesn't run the others.
+Open Sky only has Linux builds so far, and Circuit has no release yet. NEST offers the download once there is one for your system. Until then, build the port yourself and pick it with **LOCATE EXE** in Mission Briefing. For *Formula Front* you need the International disc (`ULJS-19001`), as Circuit doesn't run the others.
 
 VENIDE takes the game off the disc itself. The first launch opens its own launcher, which asks for your Xbox 360 disc image and title update. If you've already set VENIDE up on Linux, NEST finds those files. On Windows, copy `save`, `assets`, `update` and `acvd` into `games\venide\bin` in NEST's data folder. VENIDE keeps its own settings, so NEST's don't apply to it: press F9 in the game to change them.
 
